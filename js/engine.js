@@ -1,6 +1,8 @@
 // Battle math: effectiveness (with abilities, tera, special moves), rough damage, matchup scoring,
 // and the Attack / Set up / Switch recommendation.
 import { CHART, TYPES, DB, typeName } from "./data.js";
+export { entryCost, field } from "./movefx.js";
+import { field, foeFx, entryCost, isDamaging, moveType, movePower, sevParts, fixedPct, damageStats, tarShot } from "./movefx.js";
 
 // ---------- move groups ----------
 const set = s => new Set(s.split(" "));
@@ -17,8 +19,12 @@ const ATE = { Pixilate: "fairy", Refrigerate: "ice", Aerilate: "flying", Galvani
 const MOLD = new Set(["Mold Breaker", "Teravolt", "Turboblaze"]);
 
 /** Defender ability effect: returns new multiplier (or same) for an incoming move type. */
-function abilityMod(ab, type, mult) {
+function abilityMod(ab, type, mult, move) {
+  const f = move?.f || "";
   switch (ab) {
+    case "Soundproof": return f.includes("s") ? 0 : mult;
+    case "Bulletproof": return f.includes("b") ? 0 : mult;
+    case "Punk Rock": return f.includes("s") ? mult * .5 : mult;
     case "Levitate": case "Earth Eater": return type === "ground" ? 0 : mult;
     case "Flash Fire": case "Well-Baked Body": return type === "fire" ? 0 : mult;
     case "Water Absorb": case "Storm Drain": return type === "water" ? 0 : mult;
@@ -29,7 +35,7 @@ function abilityMod(ab, type, mult) {
     case "Thick Fat": return type === "fire" || type === "ice" ? mult * .5 : mult;
     case "Heatproof": case "Water Bubble": return type === "fire" ? mult * .5 : mult;
     case "Purifying Salt": return type === "ghost" ? mult * .5 : mult;
-    case "Fluffy": return type === "fire" ? mult * 2 : mult;
+    case "Fluffy": return (type === "fire" ? mult * 2 : mult) * (f.includes("c") ? .5 : 1);
     case "Filter": case "Solid Rock": case "Prism Armor": return mult >= 2 ? mult * .75 : mult;
     case "Tera Shell": return mult > 0 ? Math.min(mult, .5) : mult;
     default: return mult;
@@ -38,7 +44,8 @@ function abilityMod(ab, type, mult) {
 export const TYPE_ABILITIES = new Set(["Levitate", "Earth Eater", "Flash Fire", "Well-Baked Body", "Water Absorb",
   "Storm Drain", "Dry Skin", "Volt Absorb", "Lightning Rod", "Motor Drive", "Sap Sipper", "Wonder Guard", "Thick Fat",
   "Heatproof", "Water Bubble", "Purifying Salt", "Fluffy", "Filter", "Solid Rock", "Prism Armor", "Tera Shell",
-  "Scrappy", "Mind's Eye", "Tinted Lens", "Adaptability", "Mold Breaker", "Teravolt", "Turboblaze", ...Object.keys(ATE)]);
+  "Scrappy", "Mind's Eye", "Tinted Lens", "Adaptability", "Mold Breaker", "Teravolt", "Turboblaze", "Soundproof",
+  "Bulletproof", "Punk Rock", ...Object.keys(ATE)]);
 
 // ---------- combatant helpers ----------
 // A combatant spec: { dex?, types, tera?, teraOn?, ability?, moves?: [moveId], fainted? }
@@ -85,9 +92,9 @@ export function hit(type, atk, def, move = null) {
   const base = mult;
   let note = null;
   const maybe = [];
-  if (!MOLD.has(atkAb)) {
+  if (!MOLD.has(atkAb) && !move?.fx?.includes("moldbreak")) {
     const cands = def.ability ? [def.ability] : def.abilities;
-    const results = cands.map(a => [a, abilityMod(a, type, base)]);
+    const results = cands.map(a => [a, abilityMod(a, type, base, move)]);
     if (results.length && results.every(r => r[1] === results[0][1])) {
       if (results[0][1] !== base) { mult = results[0][1]; note = results[0][0]; }
     } else {
@@ -114,17 +121,33 @@ const statAt = (b, ev) => Math.floor((2 * b + 31 + Math.floor(ev / 4)) * 50 / 10
 const hpAt = (b, ev) => b === 1 ? 1 : Math.floor((2 * b + 31 + Math.floor(ev / 4)) * 50 / 100) + 60;
 
 /** [min%, max%] — min: bulky defender (252 HP/252 Def) & low roll; max: frail defender & high roll. */
-export function damageRange(move, atk, def, mult, stab) {
-  if (!atk.stats || !def.stats || !move?.p || mult === 0) return null;
-  const phys = move.c === "P";
-  const A = statAt(phys ? atk.stats[1] : atk.stats[3], 252);
+export function damageRange(move, atk, def, mult, stab, power = move?.p, pf = 1) {
+  if (!move || mult === 0) return null;
+  const fixed = fixedPct(move, def);
+  if (fixed != null) return [fixed, fixed];
+  if (!atk.stats || !def.stats || !power) return null;
+  const st = damageStats(move, atk, def);
+  const A = statAt(st.A, 252);
   const calc = (hpEv, defEv, roll) => {
-    const D = statAt(phys ? def.stats[2] : def.stats[4], defEv);
+    const D = statAt(st.D, defEv);
     const HP = hpAt(def.stats[0], hpEv);
-    const dmg = Math.floor(Math.floor(Math.floor(2 * 50 / 5 + 2) * move.p * A / D) / 50) + 2;
-    return dmg * roll * stab * mult / HP * 100;
+    const dmg = Math.floor(Math.floor(Math.floor(2 * 50 / 5 + 2) * power * A / D) / 50) + 2;
+    return dmg * roll * stab * mult * pf / HP * 100;
   };
   return [Math.round(calc(252, 252, .85)), Math.round(calc(0, 0, 1))];
+}
+
+/** One move from atk onto def with every mechanic applied: effectiveness, power, STAB, severity, damage. */
+export function evalMove(m, atk, def, fld) {
+  const type = moveType(m, atk, fld);
+  const h = hit(type, atk, def, m);
+  const fixed = fixedPct(m, def) != null;
+  const mult = fixed ? (h.mult === 0 ? 0 : 1) : h.mult;
+  const stab = fixed ? 1 : stabMult(h.type, atk);
+  const power = movePower(m, atk, def, fld);
+  const sp = sevParts(m, h.type, atk, def, fld, mult, power);
+  const pf = fixed ? ((m.fx || []).includes("halve") ? 1.2 : 1) : sp.pow * sp.knock * sp.stat * sp.other;
+  return { ...h, mult, stab, power, sp, pf, sev: mult * pf, fixed, dmg: damageRange(m, atk, def, mult, stab, power, sp.other) };
 }
 
 // ---------- attack options ----------
@@ -132,7 +155,7 @@ const GENERIC = p => ({ id: 0, n: "", t: null, p: 80, c: p, a: 100, generic: tru
 
 /** Candidate attacking moves for a combatant (known moves, else STAB from learnset/generic). */
 export function attackMoves(c) {
-  const dmg = c.moves.filter(m => m.c !== "X" && m.p > 0);
+  const dmg = c.moves.filter(isDamaging);
   if (c.moves.length) return { list: dmg, known: true };
   const pref = c.stats && c.stats[1] < c.stats[3] ? "S" : "P";
   const list = stabTypes(c).map(t => {
@@ -143,15 +166,15 @@ export function attackMoves(c) {
 }
 
 /** Rank every attacking option from atk onto def. */
-export function rankAttacks(atk, def) {
+export function rankAttacks(atk, def, fld = null) {
   const { list, known } = attackMoves(atk);
   const rows = list.map(m => {
-    const h = hit(m.t, atk, def, m);
-    const stab = stabMult(h.type, atk);
+    const e = evalMove(m, atk, def, fld);
     const statF = atk.stats && def.stats
       ? (m.c === "P" ? atk.stats[1] / def.stats[2] : atk.stats[3] / def.stats[4]) : 1;
-    const score = (m.p || 80) * stab * h.mult * ((m.a || 100) / 100) * Math.sqrt(statF);
-    return { move: m, ...h, stab, score, dmg: damageRange(m, atk, def, h.mult, stab) };
+    const score = e.fixed ? 80 * e.mult * ((m.a || 100) / 100)
+      : (e.power || 80) * e.stab * e.mult * ((m.a || 100) / 100) * Math.sqrt(statF) * e.sp.stat * e.sp.other;
+    return { move: m, ...e, score };
   });
   rows.sort((a, b) => b.score - a.score);
   return { rows, known };
@@ -171,26 +194,29 @@ export function learnableCoverage(atk, def) {
 }
 
 /** What the foe threatens: STAB (likely), revealed moves (known), learnable coverage (possible). */
-export function threats(foe, me) {
+export function threats(foe, me, fld = null, ctx = {}) {
   const st = stabTypes(foe);
-  const known = foe.moves.filter(m => m.c !== "X" && m.p > 0).map(m => ({ move: m, ...hit(m.t, foe, me, m), kind: "known" }));
+  const tar = ctx.current && tarShot(foe);
+  const ev = (m, kind) => {
+    const e = evalMove(m, foe, me, fld);
+    if (tar && e.type === "fire") { e.pf *= 2; e.sev *= 2; }
+    return { move: m, ...e, kind };
+  };
+  const known = foe.moves.filter(isDamaging).filter(m => !(m.fx || []).some(t => t === "counter" || t === "mirrorcoat" || t === "metalburst")).map(m => ev(m, "known"));
   const pref = foe.stats && foe.stats[1] < foe.stats[3] ? "S" : "P";
   const stab = st.map(t => {
     const id = foe.cv?.[t];
     const m = id ? DB.moveById.get(id) : { ...GENERIC(pref), t, n: `${typeName(t)} STAB` };
-    return { move: m, ...hit(t, foe, me, m), kind: "stab" };
+    return ev(m, "stab");
   });
-  const cov = Object.entries(foe.cv || {}).filter(([t]) => !st.includes(t))
-    .map(([t, id]) => { const m = DB.moveById.get(id); return { move: m, ...hit(t, foe, me, m), kind: "cov" }; });
-  for (const r of [...known, ...stab, ...cov]) {
-    r.stab = stabMult(r.type, foe);
-    r.dmg = damageRange(r.move, foe, me, r.mult, r.stab);
-  }
+  const cov = Object.entries(foe.cv || {}).filter(([t]) => !st.includes(t)).map(([t, id]) => ev(DB.moveById.get(id), "cov"));
   const by = (a, b) => b.mult - a.mult || (b.move.p || 0) - (a.move.p || 0);
   known.sort(by); stab.sort(by); cov.sort(by);
   const T = Math.max(0, ...stab.map(r => r.mult), ...known.map(r => r.mult));
   const C = Math.max(0, ...cov.map(r => r.mult));
-  return { known, stab, cov, T, C };
+  const Ts = Math.max(0, ...stab.map(r => r.sev), ...known.map(r => r.sev));
+  const Cs = Math.max(0, ...cov.map(r => r.sev));
+  return { known, stab, cov, T, C, Ts, Cs };
 }
 
 export function speedCompare(me, foe) {
@@ -203,15 +229,24 @@ export function speedCompare(me, foe) {
 
 export const lo = m => Math.log2(Math.max(m, 0.125));
 
-/** Overall matchup of me vs foe. score > 0 favours me. */
-export function matchup(me, foe) {
-  const atk = rankAttacks(me, foe);
-  const thr = threats(foe, me);
+/**
+ * Overall matchup of me vs foe. score > 0 favours me.
+ * O / T are plain type multipliers (shown to the user); Os / Ts are "severity" — the same with weather,
+ * terrain, screens and special move mechanics applied — and drive the score. fx = bias from the
+ * opponent's revealed moves (see movefx.js). ctx.current: `me` is the Pokémon on the field now.
+ */
+export function matchup(me, foe, ctx = {}) {
+  const fld = field(foe, me);
+  const atk = rankAttacks(me, foe, fld);
+  const thr = threats(foe, me, fld, ctx);
   const spd = speedCompare(me, foe);
   const O = atk.rows.length ? atk.rows[0].mult : 0;
-  const score = 2 * lo(O) - 1.5 * lo(thr.T) - 0.5 * Math.max(0, lo(thr.C) - lo(thr.T)) + 0.5 * spd.v;
+  const Os = atk.rows.length ? atk.rows[0].sev : 0;
+  const base = 2 * lo(Os) - 1.5 * lo(thr.Ts) - 0.5 * Math.max(0, lo(thr.Cs) - lo(thr.Ts)) + 0.5 * spd.v;
+  const fx = foeFx(foe, me, { O, Os, T: thr.T, Ts: thr.Ts, spd, atk, thr, fld }, ctx);
+  const score = base + fx.score;
   const verdict = score >= 1.5 ? "good" : score <= -1.5 ? "bad" : "even";
-  return { atk, thr, spd, O, T: thr.T, C: thr.C, score, verdict };
+  return { atk, thr, spd, O, T: thr.T, C: thr.C, Os, Ts: thr.Ts, base, fx, fld, score, verdict };
 }
 
 const fmtX = m => m === 0 ? "0×" : m === .25 ? "¼×" : m === .5 ? "½×" : `${+m.toFixed(2)}×`;
@@ -223,14 +258,16 @@ export { fmtX };
  * Returns { options: [{kind, value, title, detail}], best, mu }
  */
 export function recommend(me, foe, bench = [], doubles = false) {
-  const mu = matchup(me, foe);
-  const { O, T, C, spd } = mu;
+  const mu = matchup(me, foe, { current: true });
+  const { O, T, C, spd, fx } = mu;
+  const Os = mu.Os, Ts = mu.Ts, Cs = mu.thr.Cs;
   const best = mu.atk.rows[0];
   const opts = [];
 
   // ATTACK
-  let attack = 2 * lo(O) + (T <= 1 ? 0.5 : 0) - (spd.v < 0 ? 0.5 * Math.max(0, lo(T)) : 0) + (spd.v > 0 && O >= 2 ? 0.5 : 0);
+  let attack = 2 * lo(Os) + (Ts <= 1 ? 0.5 : 0) - (spd.v < 0 ? 0.5 * Math.max(0, lo(Ts)) : 0) + (spd.v > 0 && Os >= 2 ? 0.5 : 0);
   if (best && best.dmg && best.dmg[0] >= 100) attack += 1;
+  attack += fx.attack;
   const atkReason = [];
   if (best) {
     atkReason.push(`${best.move.n || typeName(best.type)} hits ${fmtX(best.mult)}${best.stab > 1 ? " with STAB" : ""}`);
@@ -247,9 +284,10 @@ export function recommend(me, foe, bench = [], doubles = false) {
 
   // SET UP / DISRUPT (or PROTECT in doubles)
   const util = me.moves.filter(m => SETUP_MOVES.has(m.k) || DISRUPT_MOVES.has(m.k) || RECOVERY_MOVES.has(m.k) || (doubles && PROTECT_MOVES.has(m.k)));
-  let setup = -2 * Math.max(lo(T), -1.5) - 0.75 * Math.max(0, lo(C)) + (O >= 1 ? 0.5 : -1) - 1.5;
+  let setup = -2 * Math.max(lo(Ts), -1.5) - 0.75 * Math.max(0, lo(Cs)) + (Os >= 1 ? 0.5 : -1) - 1.5;
   if (util.length) setup += 0.5;
   else if (me.moves.length) setup -= 1;
+  setup += fx.setup;
   const setupReason = [];
   if (T <= .5) setupReason.push(`their STAB only does ${fmtX(T)} to you — a likely free turn`);
   else if (T >= 2) setupReason.push(`risky: their STAB hits you ${fmtX(T)}`);
@@ -269,13 +307,18 @@ export function recommend(me, foe, bench = [], doubles = false) {
   const SWITCH_MARGIN = 2.5;
   const switches = bench.map(b => {
     const m2 = matchup(b, foe);
-    const incoming = predicted ? hit(predicted.type, foe, b, predicted.move) : { mult: 1 };
-    const gain = m2.score - mu.score - 0.5 * lo(incoming.mult);
-    return { c: b, mu: m2, incoming: incoming.mult, gain, value: gain - SWITCH_MARGIN };
+    const incoming = predicted ? evalMove(predicted.move, foe, b, m2.fld) : { mult: 1 };
+    const entry = entryCost(b, foe);
+    // quality: how good the switch-in is on its own (matchup, the hit it takes coming in, hazards)
+    const quality = m2.score - 0.5 * lo(incoming.mult) - entry.v;
+    const gain = quality - mu.score - fx.pursuit;
+    return { c: b, mu: m2, incoming: incoming.mult, entry, quality, gain, value: gain - SWITCH_MARGIN };
   }).sort((a, b) => b.value - a.value);
   const stayBest = Math.max(...opts.map(o => o.value));
   const losing = mu.verdict === "bad" || (T >= 2 && O < 2);
-  if (switches.length) {
+  if (fx.trapped) {
+    opts.push({ kind: "switch", value: -9, trapped: true, title: `Can't switch — trapped (${fx.trapped})`, detail: "Ghost types and pivot moves (U-turn, Volt Switch…) are the only way out" });
+  } else if (switches.length) {
     const s = switches[0];
     const allowed = s.c.hypo ? losing : mu.verdict !== "good";
     let value = stayBest + s.value;
@@ -285,6 +328,8 @@ export function recommend(me, foe, bench = [], doubles = false) {
     if (predicted) r.push(`takes ${fmtX(s.incoming)} from their likely ${predicted.move.n || typeName(predicted.type)}`);
     if (s.mu.atk.rows[0]) r.push(`hits back ${fmtX(s.mu.O)}`);
     if (s.mu.spd.known) r.push(s.mu.spd.v > 0 ? "and outspeeds" : s.mu.spd.v < 0 ? "but is slower" : "speed close");
+    if (s.entry.why.length) r.push(s.entry.why.join(", "));
+    if (fx.pursuit) r.push("Pursuit punishes switching");
     if (!allowed || s.value < 0) r.push(s.c.hypo ? "(only worth it if you're losing)" : "(not clearly better than staying in)");
     opts.push({
       kind: "switch", value, target: s.c,
@@ -393,5 +438,5 @@ export function decide(me, foe, bench) {
   if (rec.best.kind === "switch") answer = "no";
   else if (mu.verdict === "bad" || (mu.T >= 2 && mu.O < 2)) answer = "risky";
   else answer = "yes";
-  return { ...rec, answer, hypothetical };
+  return { ...rec, answer, hypothetical, trapped: mu.fx.trapped };
 }

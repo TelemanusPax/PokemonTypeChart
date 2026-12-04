@@ -19,7 +19,59 @@ FILES = [
     "pokemon", "pokemon_types", "pokemon_stats", "pokemon_abilities", "ability_names",
     "pokemon_species", "pokemon_species_names", "pokemon_forms", "pokemon_form_names",
     "moves", "move_names", "types", "pokemon_moves",
+    "move_meta", "move_meta_stat_changes", "move_flag_map",
 ]
+
+# ---- move effects ------------------------------------------------------------
+# Every move effect in PokeAPI (move_effect_prose, ~450 effects) was reviewed; the ones that change
+# whether you should stay in, set up or switch get a tag here. js/movefx.js turns tags into advice.
+EFFECT_TAGS = {
+    39: "ohko", 88: "fixed", 42: "fixed", 131: "fixed", 89: "fixed", 41: "halve", 413: "halve",
+    190: "endeavor", 321: "gambit",
+    197: "lowkick", 292: "heavyslam", 298: "foul", 466: "bodypress", 283: "psyshock",
+    249: "sucker", 229: "pivot", 347: "pivot", 128: "pivot", 154: "pivot", 129: "pursuit",
+    267: "sr", 113: "spikes", 250: "tspikes", 341: "web",
+    29: "phaze", 314: "phaze", 26: "haze", 305: "haze", 410: "haze", 348: "haze",
+    176: "taunt", 91: "encore", 178: "trick", 87: "disable",
+    90: "counter", 145: "mirrorcoat", 228: "metalburst",
+    43: "trap", 107: "trap", 262: "trap", 374: "trap", 385: "trap", 445: "trap", 452: "trap",
+    115: "perish", 260: "trickroom", 226: "tailwind",
+    137: "rain", 138: "sun", 116: "sand", 165: "snow",
+    369: "eterrain", 352: "gterrain", 353: "mterrain", 395: "pterrain",
+    66: "reflect", 36: "lightscreen", 407: "veil",
+    33: "heal", 133: "heal", 215: "heal", 382: "heal", 38: "heal", 180: "heal", 92: "heal", 163: "heal",
+    388: "strengthsap", 99: "destinybond", 80: "sub",
+    112: "protect", 356: "protect", 362: "protect", 384: "protect", 472: "protect",
+    289: "crit", 486: "crit", 304: "ignorestat", 411: "moldbreak",
+    8: "explode", 169: "explode", 189: "knock", 85: "leechseed", 188: "yawn",
+    401: "revdance", 204: "weatherball", 480: "terrainpulse", 448: "tarshot", 468: "aurawheel",
+}
+# Gen 9 moves have no effect id in PokeAPI yet — tagged by hand.
+MANUAL_TAGS = {
+    "stone-axe": ["sr"], "ceaseless-edge": ["spikes"], "ruination": ["halve"], "salt-cure": ["saltcure"],
+    "shed-tail": ["pivot"], "chilly-reception": ["pivot", "snow"], "snowscape": ["snow"],
+    "flower-trick": ["crit"], "tera-blast": ["terablast"], "silk-trap": ["protect"],
+    "burning-bulwark": ["protect"], "lunar-blessing": ["heal"], "life-dew": ["heal"],
+    "jungle-healing": ["heal"], "thunderclap": ["sucker"], "comeuppance": ["metalburst"],
+    "raging-bull": ["ragingbull"], "ivy-cudgel": ["ivy"], "hydro-steam": ["hydrosteam"],
+    "photon-geyser": ["moldbreak"], "bitter-blade": ["drain"], "matcha-gotcha": ["drain"],
+    "mortal-spin": ["spin"], "rapid-spin": ["spin"], "defog": ["spin"], "tidy-up": ["spin"],
+    "collision-course": ["se133"], "electro-drift": ["se133"], "fake-out": ["fakeout"],
+    "first-impression": ["fakeout"], "upper-hand": ["fakeout"],
+}
+# Status chance for Gen 9 moves missing from move_meta: (ailment, chance)
+MANUAL_AIL = {
+    "dire-claw": ("mix", 50), "malignant-chain": ("tox", 50), "barb-barrage": ("psn", 50),
+    "infernal-parade": ("brn", 30), "wildbolt-storm": ("par", 20), "sandsear-storm": ("brn", 20),
+    "matcha-gotcha": ("brn", 20), "mortal-spin": ("psn", 100), "blazing-torque": ("brn", 30),
+    "wicked-torque": ("slp", 10), "noxious-torque": ("psn", 30), "combat-torque": ("par", 30),
+    "shell-side-arm": ("psn", 20), "bleakwind-storm": None,
+}
+MANUAL_BOOST = {"victory-dance": 3, "take-heart": 2, "fillet-away": 6, "tidy-up": 2, "no-retreat": 5,
+                "clangorous-soul": 5, "geomancy": 6, "shell-smash": 6, "torch-song": 1}
+AIL = {"1": "par", "2": "slp", "3": "frz", "4": "brn", "5": "psn", "6": "conf"}
+TOXIC_EFFECTS = {34, 203}
+FLAGS = {"1": "c", "8": "u", "9": "s", "15": "p", "16": "i", "17": "l", "18": "b"}  # contact punch sound powder bite pulse ball
 EN = "9"
 TYPES = ["normal", "fire", "water", "electric", "grass", "ice", "fighting", "poison", "ground",
          "flying", "psychic", "bug", "rock", "ghost", "dragon", "dark", "steel", "fairy"]
@@ -88,6 +140,48 @@ def main():
             "a": int(r["accuracy"]) if r["accuracy"] else 0,
             "pr": int(r["priority"]) if r["priority"] else 0,
         }
+        eff = int(r["effect_id"]) if r["effect_id"] else 0
+        tags = ([EFFECT_TAGS[eff]] if eff in EFFECT_TAGS else []) + MANUAL_TAGS.get(r["identifier"], [])
+        if tags:
+            moves[mid]["fx"] = sorted(set(tags))
+        moves[mid]["_eff"], moves[mid]["_tgt"] = eff, r["target_id"]
+
+    # status ailments, self stat boosts (setup) and flags
+    meta = {int(r["move_id"]): r for r in load(csv_dir, "move_meta")}
+    boosts = defaultdict(int)
+    for r in load(csv_dir, "move_meta_stat_changes"):
+        if int(r["change"]) > 0:
+            boosts[int(r["move_id"])] += int(r["change"])
+    flags = defaultdict(str)
+    for r in load(csv_dir, "move_flag_map"):
+        if r["move_flag_id"] in FLAGS:
+            flags[int(r["move_id"])] += FLAGS[r["move_flag_id"]]
+    for mid, m in moves.items():
+        mm = meta.get(mid)
+        ail = None
+        if m["k"] in MANUAL_AIL:
+            ail = MANUAL_AIL[m["k"]]
+        elif mm and mm["meta_ailment_id"] in AIL:
+            chance = int(mm["ailment_chance"] or 0) or 100
+            kind = "tox" if m["_eff"] in TOXIC_EFFECTS else AIL[mm["meta_ailment_id"]]
+            ail = (kind, chance)
+        elif mm and mm["meta_ailment_id"] == "-1":  # tri-attack
+            ail = ("mix", int(mm["ailment_chance"] or 20))
+        if ail:
+            m["ail"] = ail[0]
+            if ail[1] < 100:
+                m["ac"] = ail[1]
+        cat = mm["meta_category_id"] if mm else ""
+        self_target = m["_tgt"] in ("7", "13", "15")
+        sb = MANUAL_BOOST.get(m["k"])
+        sure = not mm or mm["stat_chance"] in ("0", "100", "")
+        if sb is None and boosts.get(mid) and sure and (self_target or cat in ("7", "13")):
+            sb = boosts[mid]
+        if sb and m["k"] not in ("swagger", "flatter", "decorate", "coaching", "spicy-extract"):
+            m["sb"] = sb
+        if flags.get(mid):
+            m["f"] = flags[mid]
+        del m["_eff"], m["_tgt"]
 
     # ---- learnsets (union across all games) ----
     learn = defaultdict(set)
@@ -172,6 +266,7 @@ def main():
             "a": [a for a, hidden in ab if not hidden],
             "ha": next((a for a, hidden in ab if hidden), None),
             "cv": coverage(pid, sid, st),
+            "w": round(int(r["weight"]) / 10, 1),  # kg (Low Kick, Heavy Slam, ...)
         }
         tags = []
         if "-mega" in ident:

@@ -7,13 +7,23 @@ A fast, static web tool for deciding what to do each turn in competitive Pokémo
 
 ## Features
 - **Battle view** — pick the opponent (`/`, type 3–4 letters, `Enter`) and your active Pokémon (`1`–`6`), or just tap
-  types. A **"Keep it in?" YES / NO / RISKY** box explains in plain English why to stay or switch, and what to switch
-  to (a teammate, or the best *type* if no team is entered). Detailed move & switch recommendations sit right below.
+  types. One bar answers **Keep it in? YES / NEUTRAL / NO**, next to your team's switch-ins and the best and worst
+  *types* to switch to. Detailed move & switch recommendations sit right below.
+- **Rosters** — Pokémon you pick on either side are remembered (up to 6), each with a ☠ fainted and × remove button,
+  plus a reset button per side.
+- **The opponent's moves change the advice** — enter moves they use and the recommendation adjusts: status moves vs
+  the right target (Will-O-Wisp on physical attackers, Spore, Toxic, Thunder Wave — with type/ability immunities),
+  setup sweepers, Haze / Whirlwind / Taunt / Encore / Trick vs your setup, Counter & Mirror Coat, recovery, OHKO
+  moves, priority, Trick Room, Tailwind, Perish Song, trapping (moves and Shadow Tag / Arena Trap / Magnet Pull),
+  Pursuit, entry hazards on your switch-ins, weather, terrain, screens, fixed-damage and weight-based moves, Foul
+  Play / Body Press / Psyshock, always-crit and ability-ignoring moves. Every move effect in the game was reviewed
+  (see `scripts/build_data.py` and `js/movefx.js`).
+- **Learn the type chart** — the chart beside the battle lights up only the cells that matter for the current
+  matchup and darkens the rest; *Quiz me* hides the answers until you tap them.
 - **Dual types everywhere** — every multiplier is the product of both defending types; badges show the per-type
   breakdown (e.g. `2×·2×` = 4×) and profiles group into double-weak / weak / resists / double-resist / immune.
 - Your attacks ranked by effectiveness × STAB × power, with a rough damage % range.
 - The opponent's threats: likely STAB moves, moves you've seen, and possible coverage that hits you hard.
-- Switch-in ranking for your healthy team members (right-click / ✕ to mark fainted).
 - Abilities that change matchups (Levitate, Flash Fire, Water Absorb, Thick Fat, Filter, Scrappy, Tinted Lens, Mold
   Breaker…) are applied when known and flagged with ⚠ when possible.
 - **Tera** support (defensive type change, STAB, Stellar).
@@ -35,6 +45,7 @@ python scripts/build_data.py
 ```
 node tests/engine.test.mjs      # keep/switch decisions across scenarios, every type pair and every Pokémon
 node tests/mechanics.test.mjs   # abilities, Tera, Freeze-Dry, Flying Press, Scrappy, ...
+node tests/movefx.test.mjs      # how the opponent's revealed moves bias the advice (and every move evaluates)
 ```
 
 ## Run locally

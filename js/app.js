@@ -53,7 +53,7 @@ function pickPokemon(side, p) {
   const k = S.focus[side];
   const list = S[side];
   let i = list.findIndex(m => m.dex === p.id);
-  if (i < 0 && side === "foe" && list.length < 6) { list.push(newMember(p, side)); i = list.length - 1; }
+  if (i < 0 && list.length < 6) { list.push(newMember(p, side)); i = list.length - 1; }
   if (i >= 0) setActiveIdx(side, k, i); else setQuick(side, k, newMember(p, side));
 }
 function toggleType(side, t) {
@@ -100,11 +100,16 @@ function renderBattle() {
     let strip = list.map((m, i) => {
       const p = DB.byId.get(m.dex);
       const slot = activeIdx.indexOf(i);
-      return `<div class="mini ${slot >= 0 ? "on" : ""} ${m.fainted ? "ko" : ""}" data-act="set-active" data-side="${side}" data-i="${i}" title="${esc(p ? p.n : "?")} — key ${side === "foe" ? "Shift+" : ""}${i + 1}. Right-click to mark fainted.">
-        ${sprite(m.dex, "mspr")}<span class="kbd">${i + 1}</span>${slot >= 0 && S.format === "doubles" ? `<span class="slotb">${SLOT[slot]}</span>` : ""}
-        <button class="ko-btn" data-act="toggle-ko" data-side="${side}" data-i="${i}" title="Mark fainted">${m.fainted ? "↺" : "✕"}</button></div>`;
+      const nm = esc(p ? p.n : "?");
+      return `<div class="mini ${slot >= 0 ? "on" : ""} ${m.fainted ? "ko" : ""}" data-act="set-active" data-side="${side}" data-i="${i}" title="${nm} — click to send it in (key ${side === "foe" ? "Shift+" : ""}${i + 1})">
+        <div class="mini-spr">${sprite(m.dex, "mspr")}${m.fainted ? `<span class="ko-tag">FAINTED</span>` : ""}</div><span class="kbd">${i + 1}</span>${slot >= 0 && S.format === "doubles" ? `<span class="slotb">${SLOT[slot]}</span>` : ""}
+        <div class="mini-btns">
+          <button class="mb ${m.fainted ? "revive" : "faint"}" data-act="toggle-ko" data-side="${side}" data-i="${i}" title="${m.fainted ? `Revive ${nm}` : `Mark ${nm} as fainted`}">${m.fainted ? "↺" : "☠"}</button>
+          <button class="mb rm" data-act="remove-member" data-side="${side}" data-i="${i}" title="Remove ${nm} from the roster">×</button>
+        </div></div>`;
     }).join("");
-    if (!list.length) strip = `<span class="hint small">${side === "my" ? `No team yet — <a href="#team" data-act="tab" data-tab="team">add your team</a> or just pick below.` : "Opponents you pick are remembered here (up to 6)."}</span>`;
+    if (!list.length) strip = `<span class="hint small">${side === "my" ? `Pokémon you pick are added here (up to 6) — or <a href="#team" data-act="tab" data-tab="team">enter your team</a>.` : "Opponents you pick are remembered here (up to 6)."}</span>`;
+    $(`[data-reset="${side}"]`).disabled = !list.length && !activeSpec(side, 0);
     $(`[data-strip="${side}"]`).innerHTML = strip;
 
     // type picker reflects focused active
@@ -117,6 +122,68 @@ function renderBattle() {
     $(`[data-cards="${side}"]`).innerHTML = slots().map(k => activeCard(side, k)).join("");
   }
   renderResults();
+  renderLearnChart();
+}
+
+// ====================== learning type chart (beside the battle) ======================
+// Highlights only the rows/columns that matter for the current matchup and darkens the rest.
+// Quiz mode hides the answers in the highlighted cells until you tap them, so you learn the chart
+// instead of reading the answer off the tool.
+const LC = { revealed: new Set(), sig: "" };
+const fracTxt = m => m === 1 ? "1" : m === .5 ? "½" : m === .25 ? "¼" : m === 0 ? "0" : String(m);
+function renderLearnChart() {
+  const el = $("#learn-chart");
+  if (!el) return;
+  const me = resolved("my", S.focus.my), foe = resolved("foe", S.focus.foe);
+  const myAtk = me ? E.stabTypes(me) : [], myDef = me ? E.defTypes(me) : [];
+  const foeAtk = foe ? E.stabTypes(foe) : [], foeDef = foe ? E.defTypes(foe) : [];
+  const sig = [myAtk, myDef, foeAtk, foeDef].map(x => x.join("+")).join("|");
+  if (sig !== LC.sig) { LC.sig = sig; LC.revealed.clear(); }
+  const quiz = S.quiz !== false;
+  const active = myAtk.length || foeAtk.length;
+  const mine = (a, d) => myAtk.includes(a) && foeDef.includes(d);   // you → them
+  const theirs = (a, d) => foeAtk.includes(a) && myDef.includes(d); // them → you
+  const rowOn = a => myAtk.includes(a) || foeAtk.includes(a);
+  const colOn = d => foeDef.includes(d) || myDef.includes(d);
+  const shown = key => !quiz || LC.revealed.has(key);
+  const head = (t, on, dir) => `<th class="lh ${on ? "on" : ""}" style="--c:${TYPE_COLOR[t]}" title="${typeName(t)}${dir}">${typeIcon(t)}</th>`;
+
+  let h = `<table class="lc ${active ? "focus" : ""}"><tr><th class="lc-corner"><span>ATK</span><span>DEF</span></th>${TYPES.map(d => head(d, colOn(d), " (defending)")).join("")}</tr>`;
+  for (const a of TYPES) {
+    h += `<tr>${head(a, rowOn(a), " (attacking)")}`;
+    for (const d of TYPES) {
+      const m = CHART[a][d];
+      const key = `${a}>${d}`;
+      const isMine = mine(a, d), isTheirs = theirs(a, d), key2 = isMine || isTheirs;
+      const cls = !active ? "" : key2 ? `key ${isMine ? "mine" : ""} ${isTheirs ? "theirs" : ""}` : rowOn(a) || colOn(d) ? "near" : "off";
+      const val = m === 1 ? "" : fracTxt(m);
+      const tone = m > 1 ? "s" : m === 0 ? "z" : m < 1 ? "n" : "u";
+      if (key2 && !shown(key)) h += `<td class="c ${cls} hidden" data-act="learn-reveal" data-key="${key}" title="${typeName(a)} attacking ${typeName(d)} — tap to check your answer">?</td>`;
+      else h += `<td class="c ${cls} ${tone}" ${key2 ? `title="${typeName(a)} attacking ${typeName(d)}: ${fracTxt(m)}×"` : ""}>${key2 && m === 1 ? "1" : val}</td>`;
+    }
+    h += `</tr>`;
+  }
+  h += `</table>`;
+
+  // "work it out" lines: combine the two cells for dual types
+  const eq = (atk, defs, who) => atk.map(a => {
+    const key = `eq:${who}:${a}`;
+    const parts = defs.map(d => fracTxt(CHART[a][d]));
+    const total = defs.reduce((x, d) => x * CHART[a][d], 1);
+    const open = shown(key) || (defs.every(d => shown(`${a}>${d}`)) && !quiz);
+    return `<div class="lc-eq ${who}" ${open ? "" : `data-act="learn-reveal" data-key="${key}" title="Tap to check"`}>
+      <span class="tb sm" style="--c:${TYPE_COLOR[a]}">${typeIcon(a)}${typeName(a)}</span> → ${defs.map(d => `<span class="tb sm" style="--c:${TYPE_COLOR[d]}">${typeName(d)}</span>`).join("")}
+      <span class="lc-sum">${defs.length > 1 ? `${open ? parts.join(" × ") : defs.map(() => "?").join(" × ")} = ` : "= "}<b class="${open ? (total > 1 ? "s" : total === 0 ? "z" : total < 1 ? "n" : "u") : ""}">${open ? fracTxt(total) + "×" : "?"}</b></span></div>`;
+  }).join("");
+  const lines = me && foe ? `<div class="lc-work">
+      <div class="lc-sub mine">Your attacks → ${esc(foe.name)}</div>${eq(myAtk, foeDef, "mine")}
+      <div class="lc-sub theirs">Their attacks → ${esc(me.name)}</div>${eq(foeAtk, myDef, "theirs")}</div>` : "";
+
+  el.innerHTML = `<div class="lc-head"><h3>Type chart</h3>
+      <label class="lc-quiz" title="Hide the answers in the highlighted cells until you tap them"><input type="checkbox" data-act="learn-quiz" ${quiz ? "checked" : ""}> Quiz me</label>
+      ${quiz && active ? `<button class="small" data-act="learn-reveal-all">Show answers</button>` : ""}</div>
+    <p class="lc-help">${active ? `Rows attack, columns defend. <span class="lg mine">blue</span> = your attacks on them, <span class="lg theirs">red</span> = their attacks on you.${quiz ? " Work out each <b>?</b>, then tap it to check." : ""}` : "Pick both Pokémon (or tap their types) and the cells that matter light up."}</p>
+    ${h}${lines}`;
 }
 
 function activeCard(side, k) {
@@ -206,36 +273,43 @@ function threatsTable(thr, foe) {
 // ---------- quick-glance "Keep it in?" box ----------
 const tn = typeName;
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
-/** The quick-glance bar: Keep it in? YES / NEUTRAL / NO, with the best and worst types to switch to beside it. */
+/** The quick-glance bar, one row: Keep it in? | switch-ins from your team | best types | worst types. */
 function glance(me, foe, d) {
   const mu = d.mu, b = d.best;
   // NO = switch (or you're losing), YES = you're winning, NEUTRAL = even, staying is fine.
   const label = d.answer !== "yes" ? "no" : mu.verdict === "good" ? "yes" : "neutral";
   let act;
-  if (d.answer === "no" && !d.switches[0].c.hypo) {
+  if (d.trapped) act = `<span class="g-act trapped" title="Ghost types and pivot moves (U-turn, Volt Switch…) are the only way out">Trapped — can't switch</span>`;
+  else if (d.answer === "no" && !d.switches[0].c.hypo) {
     const t = d.switches[0].c;
     act = `<button class="g-act" data-act="set-active" data-side="my" data-i="${t.idx}" title="Click when you switch">Switch → <b>${esc(t.name)}</b></button>`;
   } else if (d.answer === "no") act = `<span class="g-act">Switch</span>`;
   else act = `<span class="g-act">${d.answer === "risky" ? "Nothing better — " : ""}${b.kind === "setup" ? "Set up" : "Attack"}</span>`;
-  return `<div class="glance ${label}">
-    <div class="g-ans"><span class="g-q">Keep ${esc(me.name)} in?</span><span class="g-big">${label.toUpperCase()}</span>${act}</div>
-    ${typeColumns(me, foe, 5, true)}</div>`;
+  // the opponent's revealed moves that matter most here
+  const warn = mu.fx.notes.filter(n => n.v <= -0.3).sort((x, y) => x.v - y.v).slice(0, 3)
+    .map(n => `<span class="g-warn" title="${esc(n.txt)}">⚠ ${esc(n.move.n)}</span>`).join("");
+  const team = d.hypothetical ? [] : d.switches.slice(0, 5);
+  const cols = typeColumns(me, foe, 5, true, team);
+  return `<div class="glance ${label}" style="--cols:${team.length ? 3 : 2}">
+    <div class="g-ans"><span class="g-q">Keep ${esc(me.name)} in?</span><span class="g-big">${label.toUpperCase()}</span>${act}${warn ? `<div class="g-warns">${warn}</div>` : ""}</div>
+    ${cols}</div>`;
 }
 
-/** Every type as a hypothetical switch-in against foe, scored for how well it comes in
- *  (its matchup, minus the hit it takes on the way in). me = your current Pokémon (optional). */
+/** Every type as a hypothetical switch-in against foe, ranked by switch-in quality: its matchup,
+ *  minus the hit it takes coming in and any entry hazards. me = your current Pokémon (optional). */
 function typeRanks(me, foe) {
   const cands = E.typeCandidates();
-  const rows = me ? E.recommend(me, foe, cands).switches.map(s => ({ c: s.c, mu: s.mu, incoming: s.incoming }))
-    : cands.map(c => { const mu = E.matchup(c, foe); return { c, mu, incoming: mu.T }; });
-  return rows.map(r => ({ ...r, value: r.mu.score - (me ? 0.5 * E.lo(r.incoming) : 0) })).sort((a, b) => b.value - a.value);
+  const rows = me ? E.recommend(me, foe, cands).switches
+    : cands.map(c => { const mu = E.matchup(c, foe); const entry = E.entryCost(c, foe); return { c, mu, incoming: mu.T, entry, quality: mu.score - entry.v }; });
+  return rows.map(r => ({ ...r, value: r.quality })).sort((a, b) => b.value - a.value);
 }
-/** Best / worst type columns. inline = drawn inside the glance bar rather than as separate panels. */
-function typeColumns(me, foe, n = 6, inline = false) {
+/** Best / worst type columns (+ your team's switch-ins). inline = drawn inside the glance bar. */
+function typeColumns(me, foe, n = 6, inline = false, team = []) {
   const rows = typeRanks(me, foe);
   const worst = rows.slice(-n).reverse();
-  const col = (cls, title, list) => `<div class="${inline ? "g-col" : "panel"} ${cls}"><h3>${title}</h3>${switchList(list, foe)}</div>`;
-  const cols = col("best", "Best types to switch to", rows.slice(0, n)) + col("worst", "Worst types to switch to", worst);
+  const col = (cls, title, list) => `<div class="${inline ? "g-col" : "panel"} ${cls}"><h3>${title}</h3>${switchList(list, foe, inline)}</div>`;
+  const cols = (team.length ? col("team", "Switch-ins from your team", team.map(s => ({ ...s, value: s.quality }))) : "")
+    + col("best", "Best types to switch to", rows.slice(0, n)) + col("worst", "Worst types to switch to", worst);
   return inline ? cols : `<div class="grid2 type-cols">${cols}</div>`;
 }
 
@@ -257,14 +331,31 @@ function typeWhy(s) {
   return `${cap(def)}, ${off}`;
 }
 
-function switchList(switches, foe) {
+function switchList(switches, foe, compact = false) {
   if (!switches.length) return `<p class="hint">Add your team (Teams tab) to see switch-ins. Fainted Pokémon are skipped.</p>`;
-  return `<div class="swl">${switches.map(s => `<div class="sw" ${s.c.hypo ? `data-act="set-types" data-t="${s.c.hypoType}" title="Set your Pokémon to this type"` : `data-act="set-active" data-side="my" data-i="${s.c.idx}" title="Click when you switch to it"`}>
-      ${s.c.hypo ? `<span class="tb sw-t" style="--c:${TYPE_COLOR[s.c.hypoType]}">${typeIcon(s.c.hypoType)}${typeName(s.c.hypoType)}</span><div class="sw-n sw-why">${typeWhy(s)}</div>`
+  return `<div class="swl ${compact ? "compact" : ""}">${switches.map(s => {
+    const why = [s.c.hypo ? typeWhy(s) : "", ...(s.entry?.why || [])].filter(Boolean).join(" · ");
+    return `<div class="sw" ${s.c.hypo ? `data-act="set-types" data-t="${s.c.hypoType}"` : `data-act="set-active" data-side="my" data-i="${s.c.idx}"`} title="${esc(why || (s.c.hypo ? "Set your Pokémon to this type" : "Click when you switch to it"))}">
+      ${s.c.hypo ? `<span class="tb sw-t" style="--c:${TYPE_COLOR[s.c.hypoType]}">${typeIcon(s.c.hypoType)}${typeName(s.c.hypoType)}</span>${compact ? "" : `<div class="sw-n sw-why">${esc(why)}</div>`}`
         : `${sprite(s.c.p?.id, "mspr")}<div class="sw-n"><b>${esc(s.c.name)}</b><div>${typeBadges(s.c.types)}</div></div>`}
       <div class="sw-e"><span title="Damage it takes from their likely move">takes ${eff(s.incoming ?? s.mu.T, "def")}</span><span title="Its best hit on them">hits ${eff(s.mu.O, "off")}</span>
-      ${s.mu.spd.known ? `<span class="spd ${s.mu.spd.v > 0 ? "fast" : s.mu.spd.v < 0 ? "slow" : ""}">${s.mu.spd.v > 0 ? "faster" : s.mu.spd.v < 0 ? "slower" : "≈ speed"}</span>` : ""}</div>
-      <span class="sw-v" style="background:${scoreColor(s.value)}">${s.value.toFixed(1)}</span></div>`).join("")}</div>`;
+      ${s.mu.spd.known && !compact ? `<span class="spd ${s.mu.spd.v > 0 ? "fast" : s.mu.spd.v < 0 ? "slow" : ""}">${s.mu.spd.v > 0 ? "faster" : s.mu.spd.v < 0 ? "slower" : "≈ speed"}</span>` : ""}</div>
+      ${s.entry?.v > 0.3 ? `<span class="sw-haz" title="${esc(s.entry.why.join(", "))}">⚠</span>` : ""}
+      <span class="sw-v" style="background:${scoreColor(s.value)}">${s.value.toFixed(1)}</span></div>`;
+  }).join("")}</div>`;
+}
+
+/** What the opponent's revealed moves (and the field) change, in a short list. */
+function fxNotes(mu, foe) {
+  const f = mu.fld, fieldBits = [];
+  if (f.weather) fieldBits.push(`${{ rain: "Rain", sun: "Sun", sand: "Sandstorm", snow: "Snow" }[f.weather]} (${esc(f.src.weather)})`);
+  if (f.terrain) fieldBits.push(`${cap(f.terrain)} Terrain (${esc(f.src.terrain)})`);
+  for (const k of ["reflect", "lightscreen", "veil", "trickroom", "tailwind"]) if (f[k]) fieldBits.push(esc(f.src[k]));
+  const notes = mu.fx.notes;
+  if (!notes.length && !fieldBits.length) return foe.moves.length ? "" : `<p class="hint small">Enter moves they use (“+ move they used”) — status moves, setup, hazards, trapping and more adjust this advice.</p>`;
+  return `<div class="fx-notes"><h4>What their moves change</h4>
+    ${fieldBits.length ? `<div class="fx-field">Field: ${fieldBits.join(" · ")}</div>` : ""}
+    <ul>${notes.map(n => `<li class="${n.v < -0.05 ? "bad" : n.v > 0.05 ? "good" : ""}"><b>${esc(n.move.n)}</b> — ${esc(n.txt)}</li>`).join("")}</ul></div>`;
 }
 
 function singlesResults(me, foe) {
@@ -283,11 +374,10 @@ function singlesResults(me, foe) {
       ${banner(d, mu.verdict)}
       <div class="speed ${mu.spd.v > 0 ? "fast" : mu.spd.v < 0 ? "slow" : ""}">${esc(mu.spd.label)}${me.moves.some(m => m.pr > 0 && m.c !== "X") ? ` · you have priority: ${me.moves.filter(m => m.pr > 0 && m.c !== "X").map(m => esc(m.n)).join(", ")}` : ""}</div>
       ${optionBars(d.options)}
-      <div class="${d.hypothetical ? "grid2" : "grid3"}">
+      <div class="grid2">
         <div class="panel"><h3>Your attacks on ${esc(foe.name)}</h3>${attacksTable(mu.atk.rows, mu.atk.known, me, foe)}
           ${!mu.atk.known && cov.length ? `<div class="sugg"><b>${esc(me.name)} can learn:</b> ${cov.slice(0, 4).map(r => `${moveChip(r.move)} ${eff(r.mult)}`).join(" ")}</div>` : ""}</div>
-        <div class="panel"><h3>${esc(foe.name)}'s threats to you</h3>${threatsTable(mu.thr, foe)}</div>
-        ${d.hypothetical ? "" : `<div class="panel"><h3>Switch-ins from your team</h3>${switchList(d.switches.slice(0, 6), foe)}</div>`}
+        <div class="panel"><h3>${esc(foe.name)}'s threats to you</h3>${threatsTable(mu.thr, foe)}${fxNotes(mu, foe)}</div>
       </div>
     </details>`;
 }
@@ -550,6 +640,10 @@ const ACTIONS = {
   "team-rm-move": d => S.my[+d.i].moves.splice(+d.j, 1),
   "clear-my": () => { if (confirm("Clear your whole team?")) { S.my = []; S.act.my = [null, null]; } },
   "clear-foe": () => { S.foe = []; S.act.foe = [null, null]; S.quick.foe = [null, null]; },
+  "reset-side": d => {
+    if (d.side === "my" && S.my.length && !confirm("Reset your roster? This removes all your Pokémon (and their moves) from this list.")) return "noop";
+    S[d.side] = []; S.act[d.side] = [null, null]; S.quick[d.side] = [null, null];
+  },
   import: () => { $("#io").classList.remove("hidden"); $("#io-text").value = ""; $("#io-msg").textContent = ""; $("#io-text").focus(); return "noop"; },
   export: () => { $("#io").classList.remove("hidden"); $("#io-text").value = exportShowdown(); $("#io-text").select(); $("#io-msg").textContent = "Copy this text."; return "noop"; },
   "close-io": () => { $("#io").classList.add("hidden"); return "noop"; },
@@ -561,6 +655,8 @@ const ACTIONS = {
   "chart-def": d => { const i = S.chartDef.indexOf(d.t); if (i >= 0) S.chartDef.splice(i, 1); else S.chartDef = [...S.chartDef, d.t].slice(-2); },
   "chart-atk": d => { S.chartAtk = S.chartAtk === d.t ? null : d.t; },
   "chart-clear": () => { S.chartDef = []; },
+  "learn-reveal": d => { LC.revealed.add(d.key); if (d.key.startsWith("eq:")) { const [, who, a] = d.key.split(":"); const me = resolved("my", S.focus.my), foe = resolved("foe", S.focus.foe); const defs = who === "mine" ? E.defTypes(foe) : E.defTypes(me); defs.forEach(x => LC.revealed.add(`${a}>${x}`)); } return "render"; },
+  "learn-reveal-all": () => { S.quiz = false; },
 };
 
 function bind() {
@@ -571,7 +667,9 @@ function bind() {
     if (!el || !ACTIONS[el.dataset.act]) return;
     e.preventDefault();
     e.stopPropagation();
-    if (ACTIONS[el.dataset.act](el.dataset) !== "noop") commit();
+    const res = ACTIONS[el.dataset.act](el.dataset);
+    if (res === "render") renderLearnChart();
+    else if (res !== "noop") commit();
   });
   document.addEventListener("contextmenu", e => {
     const el = e.target.closest(".mini[data-i]");
@@ -588,6 +686,7 @@ function bind() {
   document.addEventListener("change", e => {
     const el = e.target, d = el.dataset;
     if (d.act === "tera") { const s = activeSpec(d.side, +d.k); if (s) { if (el.value) s.tera = el.value; s.teraOn = !!el.value; } }
+    else if (d.act === "learn-quiz") { S.quiz = el.checked; }
     else if (d.act === "team-ability") S.my[+d.i].ability = el.value;
     else if (d.act === "team-tera") { S.my[+d.i].tera = el.value || null; S.my[+d.i].teraOn = false; }
     else return;

@@ -33,6 +33,7 @@
           <div class="side-head">
             <h2>You</h2>
             <div class="slot-tabs" data-slots="my"></div>
+            <button class="small reset-btn" data-act="reset-side" data-side="my" data-reset="my" title="Remove every Pokémon from your roster">⟲ Reset my roster</button>
           </div>
           <div class="team-strip" data-strip="my"></div>
           <div class="pick">
@@ -46,6 +47,7 @@
           <div class="side-head">
             <h2>Opponent</h2>
             <div class="slot-tabs" data-slots="foe"></div>
+            <button class="small reset-btn" data-act="reset-side" data-side="foe" data-reset="foe" title="Remove every Pokémon from the opponent's roster">⟲ Reset their roster</button>
           </div>
           <div class="team-strip" data-strip="foe"></div>
           <div class="pick">
@@ -55,8 +57,9 @@
           <div class="active-cards" data-cards="foe"></div>
         </div>
       </div>
-      <div id="results"></div>
       </div>
+      <aside id="learn-chart" class="learn-chart" aria-label="Type chart"></aside>
+      <div id="results"></div>
      </div>
     </section>
 
@@ -113,6 +116,10 @@
           <li><b>Set up / debuff</b> — good when their STAB moves are resisted (½× or less), worse if their possible coverage hits you hard. Names your setup/status moves if you entered them.</li>
           <li><b>Switch</b> — for every healthy teammate: how it matches up against the opponent, minus the hit it takes coming in from the move they'll most likely use on your current Pokémon.</li>
         </ul>
+        <h3>Moves they use</h3>
+        <p>Type the moves you see the opponent use into <b>“+ move they used”</b>. The advice adjusts — slightly — for what those moves mean: a burn from Will-O-Wisp cripples physical attackers (not Fire types), Spore can't sleep Grass types, Whirlwind or Haze make setting up pointless, Mean Look or Shadow Tag stop you switching, Stealth Rock hurts Rock-weak switch-ins, Rain Dance powers up Water moves, and so on. Warnings show as ⚠ chips in the bar; the full list is under <i>What their moves change</i>.</p>
+        <h3>Learning the type chart</h3>
+        <p>The chart beside the battle highlights only what matters: <b>blue</b> cells are your attacks on them, <b>red</b> cells are their attacks on you. With <b>Quiz me</b> on, those cells show <b>?</b> — work out the answer, then tap to check. The lines underneath show how dual types combine (multiply the two cells).</p>
         <h3>What it assumes</h3>
         <ul>
           <li>Opponents are assumed to use STAB moves (their strongest learnable move of each of their types). "Possible coverage" lists their strongest learnable move of every other type — not every set runs these.</li>
