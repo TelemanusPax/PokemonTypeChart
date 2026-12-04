@@ -1,5 +1,6 @@
 import { TYPES, TYPE_COLOR, TYPE_ABBR, CHART, DB, loadData, search, spriteUrl, typeName, typeEff, squash } from "./data.js";
 import * as E from "./engine.js";
+import { typeIcon } from "./icons.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -110,7 +111,7 @@ function renderBattle() {
     const cur = E.resolve(activeSpec(side, S.focus[side]));
     const curTypes = cur ? cur.types : [];
     $(`[data-types="${side}"]`).innerHTML = TYPES.map(t =>
-      `<button class="tchip ${curTypes.includes(t) ? "on" : ""}" style="--c:${TYPE_COLOR[t]}" data-act="type" data-side="${side}" data-t="${t}" title="${typeName(t)}">${TYPE_ABBR[t]}</button>`).join("");
+      `<button class="tchip ${curTypes.includes(t) ? "on" : ""}" style="--c:${TYPE_COLOR[t]}" data-act="type" data-side="${side}" data-t="${t}" title="${curTypes.includes(t) ? "Remove" : "Add"} ${typeName(t)}" aria-pressed="${curTypes.includes(t)}">${typeIcon(t)}<span>${typeName(t)}</span></button>`).join("");
 
     // active cards
     $(`[data-cards="${side}"]`).innerHTML = slots().map(k => activeCard(side, k)).join("");
@@ -259,7 +260,7 @@ function typeWhy(s) {
 function switchList(switches, foe) {
   if (!switches.length) return `<p class="hint">Add your team (Teams tab) to see switch-ins. Fainted Pokémon are skipped.</p>`;
   return `<div class="swl">${switches.map(s => `<div class="sw" ${s.c.hypo ? `data-act="set-types" data-t="${s.c.hypoType}" title="Set your Pokémon to this type"` : `data-act="set-active" data-side="my" data-i="${s.c.idx}" title="Click when you switch to it"`}>
-      ${s.c.hypo ? `<span class="tb sw-t" style="--c:${TYPE_COLOR[s.c.hypoType]}">${typeName(s.c.hypoType)}</span><div class="sw-n sw-why">${typeWhy(s)}</div>`
+      ${s.c.hypo ? `<span class="tb sw-t" style="--c:${TYPE_COLOR[s.c.hypoType]}">${typeIcon(s.c.hypoType)}${typeName(s.c.hypoType)}</span><div class="sw-n sw-why">${typeWhy(s)}</div>`
         : `${sprite(s.c.p?.id, "mspr")}<div class="sw-n"><b>${esc(s.c.name)}</b><div>${typeBadges(s.c.types)}</div></div>`}
       <div class="sw-e"><span title="Damage it takes from their likely move">takes ${eff(s.incoming ?? s.mu.T, "def")}</span><span title="Its best hit on them">hits ${eff(s.mu.O, "off")}</span>
       ${s.mu.spd.known ? `<span class="spd ${s.mu.spd.v > 0 ? "fast" : s.mu.spd.v < 0 ? "slow" : ""}">${s.mu.spd.v > 0 ? "faster" : s.mu.spd.v < 0 ? "slower" : "≈ speed"}</span>` : ""}</div>
