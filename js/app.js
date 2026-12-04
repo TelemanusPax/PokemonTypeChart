@@ -271,11 +271,30 @@ function glance(me, foe, d) {
     todo = `<div class="g-do ${b.kind}">➜ ${verb}${d.answer === "risky" ? " — or let this Pokémon take the hit so a healthier teammate can come in safely." : "."}</div>`;
   }
   const speed = mu.spd.known ? `<li>${mu.spd.v > 0 ? "You're probably faster (you move first)." : mu.spd.v < 0 ? "They're probably faster (they move first)." : "Your speeds are close — it could go either way."}</li>` : "";
-  return `<div class="glance ${d.answer}">
-    <div class="g-ans"><span class="g-q">Keep ${esc(me.name)} in?</span><span class="g-big">${d.answer === "yes" ? "YES" : d.answer === "no" ? "NO" : "RISKY"}</span></div>
+  // Quick label: NO = switch (or you're losing), YES = you're winning, NEUTRAL = even, staying is fine.
+  const label = d.answer !== "yes" ? "no" : mu.verdict === "good" ? "yes" : "neutral";
+  return `<div class="glance ${label}">
+    <div class="g-ans"><span class="g-q">Keep ${esc(me.name)} in?</span><span class="g-big">${label.toUpperCase()}</span></div>
     <div class="g-body"><p class="g-why">${head}</p>
       <ul class="g-list">${attackLines(mu, foe)}${threatLines(mu, me)}${speed}</ul>
       ${todo}</div></div>`;
+}
+
+/** Every type as a hypothetical switch-in against foe, scored for how well it comes in
+ *  (its matchup, minus the hit it takes on the way in). me = your current Pokémon (optional). */
+function typeRanks(me, foe) {
+  const cands = E.typeCandidates();
+  const rows = me ? E.recommend(me, foe, cands).switches.map(s => ({ c: s.c, mu: s.mu, incoming: s.incoming }))
+    : cands.map(c => { const mu = E.matchup(c, foe); return { c, mu, incoming: mu.T }; });
+  return rows.map(r => ({ ...r, value: r.mu.score - (me ? 0.5 * E.lo(r.incoming) : 0) })).sort((a, b) => b.value - a.value);
+}
+function typeColumns(me, foe, n = 6) {
+  const rows = typeRanks(me, foe);
+  const worst = rows.slice(-n).reverse();
+  return `<div class="grid2 type-cols">
+    <div class="panel best"><h3>Best types to switch to</h3>${switchList(rows.slice(0, n), foe)}</div>
+    <div class="panel worst"><h3>Worst types to switch to</h3>${switchList(worst, foe)}</div>
+  </div>`;
 }
 
 /** Ranked answers to an opponent when your own active isn't chosen yet. */
@@ -283,17 +302,24 @@ function answersFor(foe) {
   const team = benchFor([]);
   const pool = team.length ? team : E.typeCandidates();
   const rows = pool.map(c => ({ c, mu: E.matchup(c, foe) })).map(x => ({ ...x, value: x.mu.score, incoming: x.mu.T })).sort((a, b) => b.value - a.value);
-  if (team.length) return `<div class="panel"><h3>Best answers to ${esc(foe.name)} on your team</h3>${switchList(rows, foe)}</div>`;
-  return `<div class="panel"><h3>Best types to use against ${esc(foe.name)}</h3><div class="type-answers">${rows.slice(0, 5).map(r =>
-    `<button class="ta" data-act="set-types" data-t="${r.c.hypoType}"><span class="tb" style="--c:${TYPE_COLOR[r.c.hypoType]}">${tn(r.c.hypoType)}</span>
-     <span>hits ${wtag(r.mu.O, "off")}, takes ${wtag(r.mu.T, "def")}</span></button>`).join("")}</div>
-    <p class="hint small">Add your team in Teams to get exact Pokémon instead of types.</p></div>`;
+  const types = `${typeColumns(null, foe)}<p class="hint small">Tap a type to set your Pokémon to it, or pick your Pokémon above.</p>`;
+  if (team.length) return `${types}<div class="panel"><h3>Best answers to ${esc(foe.name)} on your team</h3>${switchList(rows, foe)}</div>`;
+  return `${types}<p class="hint small">Add your team in Teams to get exact Pokémon instead of types.</p>`;
+}
+
+/** Short plain-English reason for a hypothetical type switch-in. */
+function typeWhy(s) {
+  const t = s.incoming ?? s.mu.T, o = s.mu.O;
+  const def = t === 0 ? "immune to their hit" : t < 1 ? "resists their hit" : t > 1 ? "weak to their hit" : "takes normal damage";
+  const off = o >= 2 ? "hits them super-effectively" : o === 0 ? "can't hurt them" : o < 1 ? "is resisted" : "hits neutral";
+  return `${cap(def)}, ${off}`;
 }
 
 function switchList(switches, foe) {
   if (!switches.length) return `<p class="hint">Add your team (Teams tab) to see switch-ins. Fainted Pokémon are skipped.</p>`;
   return `<div class="swl">${switches.map(s => `<div class="sw" ${s.c.hypo ? `data-act="set-types" data-t="${s.c.hypoType}" title="Set your Pokémon to this type"` : `data-act="set-active" data-side="my" data-i="${s.c.idx}" title="Click when you switch to it"`}>
-      ${s.c.hypo ? `<span class="tb" style="--c:${TYPE_COLOR[s.c.hypoType]}">${typeName(s.c.hypoType)}</span>` : sprite(s.c.p?.id, "mspr")}<div class="sw-n"><b>${esc(s.c.name)}</b><div>${typeBadges(s.c.types)}</div></div>
+      ${s.c.hypo ? `<span class="tb sw-t" style="--c:${TYPE_COLOR[s.c.hypoType]}">${typeName(s.c.hypoType)}</span><div class="sw-n sw-why">${typeWhy(s)}</div>`
+        : `${sprite(s.c.p?.id, "mspr")}<div class="sw-n"><b>${esc(s.c.name)}</b><div>${typeBadges(s.c.types)}</div></div>`}
       <div class="sw-e"><span title="Damage it takes from their likely move">takes ${eff(s.incoming ?? s.mu.T, "def")}</span><span title="Its best hit on them">hits ${eff(s.mu.O, "off")}</span>
       ${s.mu.spd.known ? `<span class="spd ${s.mu.spd.v > 0 ? "fast" : s.mu.spd.v < 0 ? "slow" : ""}">${s.mu.spd.v > 0 ? "faster" : s.mu.spd.v < 0 ? "slower" : "≈ speed"}</span>` : ""}</div>
       <span class="sw-v" style="background:${scoreColor(s.value)}">${s.value.toFixed(1)}</span></div>`).join("")}</div>`;
@@ -310,16 +336,17 @@ function singlesResults(me, foe) {
   const cov = E.learnableCoverage(me, foe);
   const open = S.detailOpen !== false;
   return `${glance(me, foe, d)}
+    ${typeColumns(me, foe)}
     <details class="panel detail" ${open ? "open" : ""}>
       <summary><h3>Move &amp; switch recommendations</h3><span class="hint">scores, damage estimates and every switch-in</span></summary>
       ${banner(d, mu.verdict)}
       <div class="speed ${mu.spd.v > 0 ? "fast" : mu.spd.v < 0 ? "slow" : ""}">${esc(mu.spd.label)}${me.moves.some(m => m.pr > 0 && m.c !== "X") ? ` · you have priority: ${me.moves.filter(m => m.pr > 0 && m.c !== "X").map(m => esc(m.n)).join(", ")}` : ""}</div>
       ${optionBars(d.options)}
-      <div class="grid3">
+      <div class="${d.hypothetical ? "grid2" : "grid3"}">
         <div class="panel"><h3>Your attacks on ${esc(foe.name)}</h3>${attacksTable(mu.atk.rows, mu.atk.known, me, foe)}
           ${!mu.atk.known && cov.length ? `<div class="sugg"><b>${esc(me.name)} can learn:</b> ${cov.slice(0, 4).map(r => `${moveChip(r.move)} ${eff(r.mult)}`).join(" ")}</div>` : ""}</div>
         <div class="panel"><h3>${esc(foe.name)}'s threats to you</h3>${threatsTable(mu.thr, foe)}</div>
-        <div class="panel"><h3>${d.hypothetical ? "Best types to switch to" : "Switch-ins"}</h3>${switchList(d.switches.slice(0, d.hypothetical ? 6 : 6), foe)}</div>
+        ${d.hypothetical ? "" : `<div class="panel"><h3>Switch-ins from your team</h3>${switchList(d.switches.slice(0, 6), foe)}</div>`}
       </div>
     </details>`;
 }

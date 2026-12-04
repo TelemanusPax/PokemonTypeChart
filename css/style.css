@@ -368,6 +368,13 @@ main { max-width: 1400px; }
 .glance.yes .g-big { color: var(--good); }
 .glance.yes { background: linear-gradient(90deg, #163225, var(--bg2) 55%); border-left: 8px solid var(--good); }
 .glance.no { background: linear-gradient(90deg, #3a1a1a, var(--bg2) 55%); border-left: 8px solid var(--bad); }
+.glance.neutral { background: linear-gradient(90deg, #3a3014, var(--bg2) 55%); border-left: 8px solid var(--even); }
+.glance.neutral .g-big { color: var(--even); }
+.type-cols .panel h3 { margin-top: 0; }
+.type-cols .best h3 { color: var(--good); }
+.type-cols .worst h3 { color: #ff6b5e; }
+.sw-t { min-width: 74px; text-align: center; }
+.sw-why { font-size: 12px; color: var(--muted); }
 .tb.big { font-size: 14px; padding: 6px 10px; margin: 4px; }
 .linkish { background: transparent; border-color: #6c4bb0; color: #d9bfff; margin-right: 4px; }
 .type-answers { display: flex; flex-wrap: wrap; gap: 8px; }
