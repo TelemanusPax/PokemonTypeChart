@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Matchup — Pokémon Battle Helper</title>
+  <meta name="description" content="Fast type matchup and move decision helper for competitive Pokémon / Cobblemon battles.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='46' fill='%23e3350d' stroke='%23222' stroke-width='8'/><rect x='4' y='46' width='92' height='8' fill='%23222'/><path d='M4 50a46 46 0 0 0 92 0z' fill='%23fff' stroke='%23222' stroke-width='8'/><circle cx='50' cy='50' r='13' fill='%23fff' stroke='%23222' stroke-width='8'/></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Matchup<span>Pokémon battle helper</span></div>
+    <nav class="tabs" role="tablist">
+      <button data-tab="battle" class="active">Battle</button>
+      <button data-tab="team">Teams</button>
+      <button data-tab="chart">Type Chart</button>
+      <button data-tab="guide">Guide</button>
+    </nav>
+    <div class="format" role="group" aria-label="Battle format">
+      <button data-format="singles" class="active" title="1v1">Singles</button>
+      <button data-format="doubles" title="2v2">Doubles</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ================= BATTLE ================= -->
+    <section id="tab-battle" class="tab active">
+      <div class="sides">
+        <div class="side me" data-side="my">
+          <div class="side-head">
+            <h2>You</h2>
+            <div class="slot-tabs" data-slots="my"></div>
+          </div>
+          <div class="team-strip" data-strip="my"></div>
+          <div class="pick">
+            <input type="search" class="ac" data-ac="pokemon" data-role="pick-my" placeholder="Your Pokémon…  (M)" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="type-picker" data-types="my"></div>
+          <div class="active-cards" data-cards="my"></div>
+        </div>
+        <div class="vs">VS</div>
+        <div class="side foe" data-side="foe">
+          <div class="side-head">
+            <h2>Opponent</h2>
+            <div class="slot-tabs" data-slots="foe"></div>
+          </div>
+          <div class="team-strip" data-strip="foe"></div>
+          <div class="pick">
+            <input type="search" class="ac" data-ac="pokemon" data-role="pick-foe" placeholder="Opponent Pokémon…  ( / )" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="type-picker" data-types="foe"></div>
+          <div class="active-cards" data-cards="foe"></div>
+        </div>
+      </div>
+      <div id="results"></div>
+    </section>
+
+    <!-- ================= TEAMS ================= -->
+    <section id="tab-team" class="tab">
+      <div class="team-head">
+        <h2>Your team</h2>
+        <div class="row-btns">
+          <button data-act="import">Import Showdown</button>
+          <button data-act="export">Export</button>
+          <button data-act="clear-my" class="danger">Clear</button>
+        </div>
+      </div>
+      <div id="io" class="io hidden">
+        <textarea id="io-text" spellcheck="false" placeholder="Paste a Showdown / PokéPaste team here…"></textarea>
+        <div class="row-btns"><button data-act="do-import" class="primary">Import</button><button data-act="close-io">Close</button><span id="io-msg"></span></div>
+      </div>
+      <div id="team-editor" class="team-grid"></div>
+      <h3>Team weaknesses</h3>
+      <p class="hint">How many of your Pokémon are weak to / resist / are immune to each attacking type (uses abilities you set, ignores Tera).</p>
+      <div id="team-def"></div>
+      <div class="team-head">
+        <h2>Opponent team</h2>
+        <div class="row-btns"><button data-act="clear-foe" class="danger">Clear</button></div>
+      </div>
+      <p class="hint">Fill this in at team preview. Pokémon you pick in the Battle tab are added automatically.</p>
+      <div id="foe-editor" class="foe-grid"></div>
+    </section>
+
+    <!-- ================= CHART ================= -->
+    <section id="tab-chart" class="tab">
+      <p class="hint">Rows attack, columns defend. Click column headers to combine up to two defending types; click a row header to highlight an attacking type. The current battle's types are outlined.</p>
+      <div id="chart"></div>
+    </section>
+
+    <!-- ================= GUIDE ================= -->
+    <section id="tab-guide" class="tab">
+      <div class="guide">
+        <h2>How to use it in a timed battle</h2>
+        <ol>
+          <li><b>Before the battle:</b> enter your team in <b>Teams</b> (or import a Showdown paste). Moves are optional, but with moves the advice names the exact move to click.</li>
+          <li><b>Team preview:</b> type the opponent's six Pokémon into the Opponent team. The Battle tab then shows a <b>your team × their team</b> grid and suggests leads.</li>
+          <li><b>Each turn:</b> press <kbd>/</kbd>, type 3–4 letters of the opponent's Pokémon and hit <kbd>Enter</kbd>. Press <kbd>1</kbd>–<kbd>6</kbd> to set your active Pokémon. Read the big banner.</li>
+        </ol>
+        <h3>The banner</h3>
+        <ul>
+          <li><span class="pill good">Favorable</span> you hit harder than you get hit → usually <b>Attack</b>.</li>
+          <li><span class="pill even">Even</span> neutral both ways → attack, or set up if they can barely touch you.</li>
+          <li><span class="pill bad">Poor</span> they threaten you and you can't threaten back → usually <b>Switch</b> to the suggested teammate.</li>
+        </ul>
+        <h3>How the recommendation is scored</h3>
+        <ul>
+          <li><b>Attack</b> — your best move's effectiveness (×STAB, power, accuracy, base attacking stat vs their defence). Bonus if you outspeed, penalty if they outspeed and hit you super-effectively.</li>
+          <li><b>Set up / debuff</b> — good when their STAB moves are resisted (½× or less), worse if their possible coverage hits you hard. Names your setup/status moves if you entered them.</li>
+          <li><b>Switch</b> — for every healthy teammate: how it matches up against the opponent, minus the hit it takes coming in from the move they'll most likely use on your current Pokémon.</li>
+        </ul>
+        <h3>What it assumes</h3>
+        <ul>
+          <li>Opponents are assumed to use STAB moves (their strongest learnable move of each of their types). "Possible coverage" lists their strongest learnable move of every other type — not every set runs these.</li>
+          <li>Damage % is a rough level-50 estimate: your attacking stat fully invested; the range spans a bulky (252 HP / 252 Def) to an uninvested defender. Items, weather, boosts and crits are ignored.</li>
+          <li>Speed compares <b>base</b> Speed only. Choice Scarf, EVs, natures and Trick Room change this.</li>
+          <li>Abilities that change type matchups (Levitate, Flash Fire, Water Absorb, Thick Fat, Filter, Scrappy, Tinted Lens…) are applied when known. If the opponent <i>might</i> have one, you get a ⚠ warning. Click an ability to mark it as revealed.</li>
+          <li><b>Tera</b>: a Terastallized Pokémon defends as its Tera type only and gains STAB on it; Stellar keeps its original types.</li>
+          <li>Data: every Pokémon form from PokeAPI — regional forms, Megas (including Legends Z-A), Primal, Gigantamax and battle forms — so it covers what Cobblemon (and its Mega add-ons) can spawn. Type chart is Gen 6+.</li>
+        </ul>
+        <h3>Doubles</h3>
+        <p>Switch the format to <b>Doubles</b>: each side gets two active slots (A/B). Each of your Pokémon gets its own recommendation, including which target to hit, a <b>Protect / support</b> option instead of set up, and warnings when a spread move (Earthquake, Surf, Discharge…) would also hit your partner.</p>
+        <h3>Keyboard shortcuts</h3>
+        <ul class="keys">
+          <li><kbd>/</kbd> opponent search · <kbd>M</kbd> your search · <kbd>Enter</kbd> pick top result · <kbd>Esc</kbd> close</li>
+          <li><kbd>1</kbd>–<kbd>6</kbd> set your active Pokémon · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>6</kbd> set the opponent's active</li>
+          <li><kbd>A</kbd>/<kbd>B</kbd> choose slot (doubles) · <kbd>B</kbd>attle, <kbd>T</kbd>eams, <kbd>C</kbd>hart tabs with <kbd>Alt</kbd></li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <div id="ac-list" class="ac-list hidden" role="listbox"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
