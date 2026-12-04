@@ -413,6 +413,11 @@ button.g-act { cursor: pointer; border-color: #6c4bb0; } button.g-act b { color:
 .swl.compact .sw-v { min-width: 34px; padding: 2px 5px; font-size: 12px; }
 .sw-haz { color: #f3c969; font-size: 13px; }
 .g-act.trapped { color: #ffb3aa; border-color: #ff6b5e; }
+.g-why { display: flex; flex-direction: column; gap: 2px; align-items: center; margin: 2px 0 4px; }
+.gw { font-size: 11px; display: flex; align-items: center; gap: 3px; white-space: nowrap; color: var(--text); }
+.gw .tb { margin: 0; } .gw .tb .ti { width: 11px; height: 11px; vertical-align: -2px; margin-right: 2px; }
+.gw .eff { font-size: 11px; }
+.gw.muted { color: var(--muted); font-style: italic; }
 .g-warns { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; align-items: center; }
 .g-warn { font-size: 11px; font-weight: 700; color: #f3c969; background: #3a3014; border: 1px solid #6d5a1d; border-radius: 5px; padding: 1px 7px; cursor: help; white-space: nowrap; }
 .fx-notes { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; }
@@ -433,7 +438,7 @@ button.g-act { cursor: pointer; border-color: #6c4bb0; } button.g-act b { color:
 .glance.yes { background: linear-gradient(90deg, #163225, var(--bg2) 55%); border-left: 8px solid var(--good); }
 .glance.no { background: linear-gradient(90deg, #3a1a1a, var(--bg2) 55%); border-left: 8px solid var(--bad); }
 .glance.neutral { background: linear-gradient(90deg, #3a3014, var(--bg2) 55%); border-left: 8px solid var(--even); }
-.glance.neutral .g-big { color: var(--even); }
+.glance.neutral .g-big { color: var(--even); font-size: 30px; }
 .type-cols .panel h3 { margin-top: 0; }
 .type-cols .best h3 { color: var(--good); }
 .type-cols .worst h3 { color: #ff6b5e; }

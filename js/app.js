@@ -291,8 +291,44 @@ function glance(me, foe, d) {
   const team = d.hypothetical ? [] : d.switches.slice(0, 5);
   const cols = typeColumns(me, foe, 5, true, team);
   return `<div class="glance ${label}" style="--cols:${team.length ? 3 : 2}">
-    <div class="g-ans"><span class="g-q">Keep ${esc(me.name)} in?</span><span class="g-big">${label.toUpperCase()}</span>${act}${warn ? `<div class="g-warns">${warn}</div>` : ""}</div>
+    <div class="g-ans"><span class="g-q">Keep ${esc(me.name)} in?</span><span class="g-big">${label.toUpperCase()}</span><div class="g-why">${quickWhy(me, foe, d, label)}</div>${act}${warn ? `<div class="g-warns">${warn}</div>` : ""}</div>
     ${cols}</div>`;
+}
+
+/** One or two very short reasons for the YES / NEUTRAL / NO, built around the type doing the damage. */
+function quickWhy(me, foe, d, label) {
+  const mu = d.mu;
+  const top = [...mu.thr.known, ...mu.thr.stab].sort((a, b) => b.sev - a.sev || b.mult - a.mult)[0];
+  const mine = mu.atk.rows[0];
+  const badge = t => `<span class="tb sm" style="--c:${TYPE_COLOR[t]}">${typeIcon(t)}${typeName(t)}</span>`;
+  const them = top ? `${badge(top.type)} hits you ${eff(top.mult, "def")}` : "";
+  const you = mine ? `${badge(mine.type)} hits them ${eff(mine.mult, "off")}` : "";
+  const line = (html, cls = "") => `<div class="gw ${cls}">${html}</div>`;
+  const T = top?.mult ?? 1, O = mine?.mult ?? 0;
+  if (label === "no") {
+    const lines = [];
+    if (T >= 2) lines.push(line(them, "bad"));
+    if (O < 1) lines.push(line(mine ? `${badge(mine.type)} only does ${eff(O, "off")}` : "You can't hurt them", "bad"));
+    if (d.answer === "risky") lines.push(line("nothing better to switch to", "muted"));
+    else if (lines.length < 2 && d.switches[0]) {
+      const s = d.switches[0];
+      lines.push(line(`${s.c.hypo ? badge(s.c.hypoType) : `<b>${esc(s.c.name)}</b>`} matches up better`));
+    }
+    return lines.slice(0, 2).join("");
+  }
+  if (label === "yes") {
+    const lines = [];
+    if (O >= 2) lines.push(line(you, "good"));
+    if (T <= .5) lines.push(line(top ? `${badge(top.type)} only does ${eff(T, "def")}` : "They can't hurt you", "good"));
+    if (!lines.length) lines.push(line(you, "good"));
+    if (lines.length < 2 && mu.spd.v > 0) lines.push(line("you're faster", "good"));
+    return lines.slice(0, 2).join("");
+  }
+  // neutral
+  if (O >= 2 && T >= 2) return line("you both hit super-effectively") + line(mu.spd.v > 0 ? "you're faster" : mu.spd.v < 0 ? "they're faster" : "speed is close", mu.spd.v > 0 ? "good" : mu.spd.v < 0 ? "bad" : "muted");
+  const spd = mu.spd.known ? line(mu.spd.v > 0 ? "you're faster" : mu.spd.v < 0 ? "they're faster" : "speed is close", mu.spd.v > 0 ? "good" : mu.spd.v < 0 ? "bad" : "muted") : "";
+  if (O === 1 && T === 1) return line("neutral both ways") + spd;
+  return line(you) + line(them || "they can't hurt you");
 }
 
 /** Every type as a hypothetical switch-in against foe, ranked by switch-in quality: its matchup,
