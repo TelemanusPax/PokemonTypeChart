@@ -306,3 +306,67 @@ main { max-width: 1400px; margin: 0 auto; padding: 14px 16px 60px; }
 .ptype { display: inline-flex; align-items: center; gap: 2px; cursor: help; }
 .ptype > small { font-size: 9px; color: var(--muted); }
 .dual { margin: -2px 0 8px; }
+
+/* ---------- plain-English panels ---------- */
+.plain .lead { margin: 2px 0 6px; font-size: 14px; }
+.plain .lead.good { color: #8fe3b0; }
+.plain .lead.bad { color: #ff9d92; }
+.plain .lead.even { color: #e6d39a; }
+.plain .lead.warn { color: #f3c969; }
+.pl { border-left: 3px solid var(--line); padding: 4px 0 4px 8px; margin: 6px 0; }
+.pl-h { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.pl-h .adv { color: var(--muted); font-size: 12px; }
+.pl-t { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+.pi { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.pi small { color: var(--muted); }
+.pl.off.x4, .pl.off.x2, .pl.off.x15, .pl.def.xh, .pl.def.xq, .pl.def.x0 { border-left-color: var(--good); }
+.pl.def.x4, .pl.def.x2, .pl.def.x15, .pl.off.xh, .pl.off.xq, .pl.off.x0 { border-left-color: var(--bad); }
+.mk { font-size: 11px; border-radius: 10px; padding: 0 7px; font-weight: 600; }
+.mk.you { background: #1d3557; color: #9fc3ff; }
+.mk.them { background: #4a1f1c; color: #ffb3aa; }
+.mk.maybe { background: #3b3218; color: #f3c969; }
+.decision { margin-bottom: 10px; border-left: 6px solid var(--even); }
+.decision.attack { border-left-color: #ff7b5c; }
+.decision.setup { border-left-color: #7fc8ff; }
+.decision.switch { border-left-color: #c79bff; }
+.decision .verdict-line { font-size: 16px; margin: 0 0 6px; }
+.decision ul { margin: 0; padding-left: 20px; }
+.decision li { margin: 3px 0; }
+
+/* ---------- battle layout with side chart ---------- */
+main { max-width: 1880px; }
+.battle-layout { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; align-items: start; }
+.side-chart { position: sticky; top: 58px; background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; max-height: calc(100vh - 70px); overflow: auto; }
+.sc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.sc-head h3 { margin: 0; }
+.sc-legend { display: flex; gap: 6px; font-size: 10px; }
+.lg { border-radius: 4px; padding: 1px 6px; }
+.lg.you, .c-you { color: #7fb4ff; } .lg.you { border: 1px solid #3d8bfd; }
+.lg.them, .c-them { color: #ff8b7a; } .lg.them { border: 1px solid var(--bad); }
+.schart { border-collapse: collapse; font-size: 11px; }
+.schart th, .schart td { border: 1px solid #2a303c; padding: 0; transition: opacity .15s; }
+.schart th { background: var(--bg2); padding: 1px; }
+.schart th .tb.v { min-width: 26px; font-size: 8px; padding: 2px 2px; margin: 0; }
+.schart th.corner { font-size: 8px; color: var(--muted); line-height: 1.1; }
+.schart td.c { width: 22px; height: 20px; text-align: center; font-weight: 800; }
+.schart td.s { background: #4e9a06; color: #fff; }
+.schart td.n { background: #a40000; color: #fff; }
+.schart td.z { background: #2e3436; color: #fff; }
+.schart td.tot, .schart th.tot { width: 34px; border-left: 2px solid #56637d; font-size: 10px; }
+.schart th.tot { color: var(--muted); font-weight: 600; max-width: 40px; overflow: hidden; }
+.schart th.them-col { color: #ff8b7a; } .schart th.you-col { color: #7fb4ff; }
+.schart .dim { opacity: .13; }
+.schart td.rel-you { box-shadow: inset 0 0 0 2px #3d8bfd; }
+.schart td.rel-them { box-shadow: inset 0 0 0 2px #ff5a4a; }
+.schart td.rel-you.rel-them { box-shadow: inset 0 0 0 2px #3d8bfd, inset 0 0 0 4px #ff5a4a; }
+.schart th.atk-you { box-shadow: inset 3px 0 0 #3d8bfd; }
+.schart th.atk-them { box-shadow: inset -3px 0 0 #ff5a4a; }
+.schart th.atk-you.atk-them { box-shadow: inset 3px 0 0 #3d8bfd, inset -3px 0 0 #ff5a4a; }
+.schart th.def-them { box-shadow: inset 0 -3px 0 #ff5a4a; }
+.schart th.def-you { box-shadow: inset 0 3px 0 #3d8bfd; }
+.schart th.def-you.def-them { box-shadow: inset 0 3px 0 #3d8bfd, inset 0 -3px 0 #ff5a4a; }
+.side-chart > .hint { max-width: 470px; margin: 6px 0 0; }
+@media (max-width: 1250px) {
+  .battle-layout { grid-template-columns: 1fr; }
+  .side-chart { position: static; max-height: none; order: 2; }
+}
