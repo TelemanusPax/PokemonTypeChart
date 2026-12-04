@@ -6,8 +6,9 @@ A fast, static web tool for deciding what to do each turn in competitive Pokémo
 **Live site:** https://telemanuspax.github.io/PokemonTypeChart/
 
 ## Features
-- **Battle view** — pick the opponent (`/`, type 3–4 letters, `Enter`) and your active Pokémon (`1`–`6`). A banner shows
-  *Favorable / Even / Poor* and the recommended action, with ranked alternatives and the reasoning.
+- **Battle view** — pick the opponent (`/`, type 3–4 letters, `Enter`) and your active Pokémon (`1`–`6`), or just tap
+  types. A **"Keep it in?" YES / NO / RISKY** box explains in plain English why to stay or switch, and what to switch
+  to (a teammate, or the best *type* if no team is entered). Detailed move & switch recommendations sit right below.
 - **Dual types everywhere** — every multiplier is the product of both defending types; badges show the per-type
   breakdown (e.g. `2×·2×` = 4×) and profiles group into double-weak / weak / resists / double-resist / immune.
 - Your attacks ranked by effectiveness × STAB × power, with a rough damage % range.
@@ -28,6 +29,12 @@ tied to a single game, matching Cobblemon's broad roster. Regenerate with:
 
 ```
 python scripts/build_data.py
+```
+
+## Tests
+```
+node tests/engine.test.mjs      # keep/switch decisions across scenarios, every type pair and every Pokémon
+node tests/mechanics.test.mjs   # abilities, Tera, Freeze-Dry, Flying Press, Scrappy, ...
 ```
 
 ## Run locally
