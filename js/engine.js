@@ -261,23 +261,33 @@ export function recommend(me, foe, bench = [], doubles = false) {
     detail: setupReason.join("; "),
   });
 
-  // SWITCH
-  const predicted = mu.thr.stab[0] || mu.thr.known[0]; // what they will probably click
+  // SWITCH — compared against staying in. A switch only wins when the teammate's matchup is
+  // clearly better than the current one (net of the hit it takes coming in), and never when the
+  // current matchup is already favorable. Hypothetical type suggestions (no team entered) are only
+  // offered when the current matchup is actually bad.
+  const predicted = [...mu.thr.known, ...mu.thr.stab].sort((a, b) => b.mult - a.mult)[0]; // what they will probably click
+  const SWITCH_MARGIN = 2.5;
   const switches = bench.map(b => {
     const m2 = matchup(b, foe);
     const incoming = predicted ? hit(predicted.type, foe, b, predicted.move) : { mult: 1 };
-    const value = m2.score - 1.0 * lo(incoming.mult) - 1.0;
-    return { c: b, mu: m2, incoming: incoming.mult, value };
+    const gain = m2.score - mu.score - 0.5 * lo(incoming.mult);
+    return { c: b, mu: m2, incoming: incoming.mult, gain, value: gain - SWITCH_MARGIN };
   }).sort((a, b) => b.value - a.value);
+  const stayBest = Math.max(...opts.map(o => o.value));
+  const losing = mu.verdict === "bad" || (T >= 2 && O < 2);
   if (switches.length) {
     const s = switches[0];
+    const allowed = s.c.hypo ? losing : mu.verdict !== "good";
+    let value = stayBest + s.value;
+    if (!allowed) value = Math.min(value, stayBest - 0.1);
     const pivot = me.moves.find(m => PIVOT_MOVES.has(m.k));
     const r = [];
     if (predicted) r.push(`takes ${fmtX(s.incoming)} from their likely ${predicted.move.n || typeName(predicted.type)}`);
     if (s.mu.atk.rows[0]) r.push(`hits back ${fmtX(s.mu.O)}`);
     if (s.mu.spd.known) r.push(s.mu.spd.v > 0 ? "and outspeeds" : s.mu.spd.v < 0 ? "but is slower" : "speed close");
+    if (!allowed || s.value < 0) r.push(s.c.hypo ? "(only worth it if you're losing)" : "(not clearly better than staying in)");
     opts.push({
-      kind: "switch", value: s.value, target: s.c,
+      kind: "switch", value, target: s.c,
       title: `Switch → ${s.c.name}${pivot ? ` (or ${pivot.n} out)` : ""}`,
       detail: r.join(", "),
     });
@@ -350,12 +360,38 @@ export function recommendDoubles(me, foes, partner, bench) {
     e.v += s.value; e.n++; sw.set(s.c.idx, e);
   }
   const switches = [...sw.values()].map(e => ({ c: e.c, value: e.v / e.n })).sort((a, b) => b.value - a.value);
+  const stayBest = Math.max(attack?.value ?? -9, support.value);
+  const avgScore = per.reduce((t, p) => t + p.r.mu.score, 0) / per.length;
   const swOpt = switches.length
-    ? { kind: "switch", value: switches[0].value, target: switches[0].c, title: `Switch → ${switches[0].c.name}`, detail: "best average matchup against both foes" }
+    ? { kind: "switch", value: avgScore >= 1.5 ? Math.min(stayBest - 0.1, stayBest + switches[0].value) : stayBest + switches[0].value,
+        target: switches[0].c, title: `Switch → ${switches[0].c.name}`, detail: "clearly better against both foes than staying in" }
     : { kind: "switch", value: -9, title: "Switch", detail: "Add your team to get switch-in suggestions" };
   const options = [attack, support, swOpt].filter(Boolean).sort((a, b) => b.value - a.value);
   const score = per.reduce((s, p) => s + p.r.mu.score, 0) / per.length;
   const threatened = per.filter(p => p.r.mu.T >= 2).map(p => p.foe.name);
   return { options, best: options[0], per, notes, threatened, score, switches,
     verdict: score >= 1.5 ? "good" : score <= -1.5 ? "bad" : "even" };
+}
+
+/** Hypothetical single-type switch-ins, used when no team is entered (or everyone has fainted). */
+export function typeCandidates() {
+  return TYPES.map(t => ({
+    spec: null, p: null, types: [t], name: `a ${typeName(t)}-type`, tera: null, ability: null,
+    abilities: [], stats: null, moves: [], cv: {}, idx: null, hypo: true, hypoType: t,
+  }));
+}
+
+/**
+ * Quick-glance decision: should `me` stay in against `foe`?
+ * answer: "yes" (stay), "no" (switch out), "risky" (bad matchup but nothing better to switch to).
+ */
+export function decide(me, foe, bench) {
+  const hypothetical = bench.length === 0;
+  const rec = recommend(me, foe, hypothetical ? typeCandidates() : bench);
+  const mu = rec.mu;
+  let answer;
+  if (rec.best.kind === "switch") answer = "no";
+  else if (mu.verdict === "bad" || (mu.T >= 2 && mu.O < 2)) answer = "risky";
+  else answer = "yes";
+  return { ...rec, answer, hypothetical };
 }

@@ -116,7 +116,6 @@ function renderBattle() {
     $(`[data-cards="${side}"]`).innerHTML = slots().map(k => activeCard(side, k)).join("");
   }
   renderResults();
-  renderSideChart();
 }
 
 function activeCard(side, k) {
@@ -188,7 +187,7 @@ function attacksTable(rows, known, me, foe) {
     <td>${typeBadge(r.type, "sm")}</td><td>${effH(r, "off")}${r.stab > 1 ? `<span class="stab">STAB</span>` : ""}</td>
     <td>${dmgTxt(r.dmg)}</td>
     <td class="notes">${r.note ? `<span class="abn">${esc(r.note)}</span>` : ""}${r.maybe.map(x => `<span class="abn warn" title="If they have ${esc(x.ability)}">${maybeTxt(x)}</span>`).join("")}</td></tr>`).join("")}</table>
-    ${known ? "" : `<p class="hint small">No moves entered — showing ${esc(me.name)}'s strongest learnable STAB moves. Add real moves in Teams for exact advice.</p>`}`;
+    ${known ? "" : me.p ? `<p class="hint small">No moves entered — showing ${esc(me.name)}'s strongest learnable moves of its own types. Add real moves in Teams for exact advice.</p>` : `<p class="hint small">Type only — assuming it attacks with its own type(s).</p>`}`;
 }
 
 function threatsTable(thr, foe) {
@@ -203,116 +202,98 @@ function threatsTable(thr, foe) {
   </table>${covRest.length ? `<details class="more"><summary>${covRest.length} other possible coverage types</summary><div class="tbrow">${covRest.map(r => `<span title="${esc(r.move.n)}">${typeBadge(r.type, "sm")}${eff(r.mult, "def")}</span>`).join("")}</div></details>` : ""}`;
 }
 
-// ---------- plain-English quick-glance panels ----------
+// ---------- quick-glance "Keep it in?" box ----------
 const plainWord = m => m === 0 ? "no damage" : m >= 4 ? "4× damage" : m === 2 ? "double damage" : m > 1 ? `${fmtX(m)} damage`
-  : m === 1 ? "normal damage" : m === .5 ? "half damage" : m === .25 ? "quarter damage" : `${fmtX(m)} damage`;
+  : m === 1 ? "normal damage" : m === .5 ? "half damage" : m === .25 ? "a quarter of the damage" : `${fmtX(m)} damage`;
 const tn = typeName;
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
+const wtag = (m, persp) => `<span class="mword ${persp} ${effClass(m)}">${plainWord(m)}</span>`;
 
-/** Short reason for the dual-type / ability cases a beginner wouldn't expect. */
+/** Why a dual-type / ability result is what it is (only for the surprising cases). */
 function whyEff(h) {
   if (h.note && h.mult !== h.base) return `${h.note} ability`;
   const p = h.parts || [];
   if (h.base === 0) { const z = p.find(x => x.m === 0); return z ? `${tn(z.d)} is immune to ${tn(h.type)}` : ""; }
   if (p.length < 2) return "";
   const [a, b] = p;
-  if (a.m > 1 && b.m > 1) return `strong vs both ${tn(a.d)} and ${tn(b.d)}`;
+  if (a.m > 1 && b.m > 1) return `strong against both ${tn(a.d)} and ${tn(b.d)}`;
   if (a.m < 1 && b.m < 1) return `resisted by both ${tn(a.d)} and ${tn(b.d)}`;
-  if (h.base === 1 && a.m !== 1) { const s = p.find(x => x.m > 1), w = p.find(x => x.m < 1); return `strong vs ${tn(s.d)} but resisted by ${tn(w.d)}, so it cancels out`; }
+  if (h.base === 1 && a.m !== 1) { const s = p.find(x => x.m > 1), w = p.find(x => x.m < 1); return `strong against ${tn(s.d)} but resisted by ${tn(w.d)}, so it evens out`; }
   return "";
 }
+const whySmall = h => { const w = whyEff(h); return w ? ` <small class="hint">(${esc(w)})</small>` : ""; };
 
-const icon = (m, persp) => {
-  const good = persp === "off" ? m >= 2 : m < 1, bad = persp === "off" ? m < 1 : m >= 2;
-  return good ? `<span class="vi good">✔</span>` : bad ? `<span class="vi bad">✘</span>` : `<span class="vi even">–</span>`;
-};
-const wordTag = (m, persp) => `<span class="mword ${persp} ${effClass(m)}">${plainWord(m)}</span>`;
-
-function typeBuckets(c, atkFor) {
-  const rows = TYPES.map(t => ({ t, h: E.hit(t, atkFor || { ability: null }, c) }));
-  const by = (a, b) => b.h.mult - a.h.mult;
-  return {
-    strong: rows.filter(r => r.h.mult > 1).sort(by),
-    weak: rows.filter(r => r.h.mult > 0 && r.h.mult < 1).sort(by),
-    none: rows.filter(r => r.h.mult === 0),
-    surprising: rows.filter(r => whyEff(r.h) && (r.h.mult >= 4 || r.h.mult <= .25 || r.h.note)),
-  };
+function attackLines(mu, foe) {
+  const seen = new Set();
+  return mu.atk.rows.filter(r => !seen.has(r.type) && seen.add(r.type)).slice(0, 3).map(r => {
+    const name = mu.atk.known && r.move.n && !r.move.generic ? `${esc(r.move.n)} (${tn(r.type)})` : `${tn(r.type)} attacks`;
+    return `<li>Your ${name} ${mu.atk.known && !r.move.generic ? "does" : "do"} ${wtag(r.mult, "off")} to ${esc(foe.name)}${whySmall(r)}.</li>`;
+  }).join("");
 }
-const tchip = r => `<span class="tx" title="${esc(`${tn(r.t)}: ${plainWord(r.h.mult)}${whyEff(r.h) ? ` (${whyEff(r.h)})` : ""}`)}">${typeBadge(r.t, "sm")}<b>${fmtX(r.h.mult)}</b></span>`;
-const whyLine = rs => rs.length ? `<p class="why-line">${rs.map(r => `<span>${tn(r.t)} ${fmtX(r.h.mult)}: ${esc(whyEff(r.h))}</span>`).join("")}</p>` : "";
-const maybeTxt2 = (x, t) => x.ignores ? `${x.ability} ignores ${x.ignores}` : `if it has ${x.ability}: ${plainWord(x.mult)}`;
-
-/** "How to hit X": your attacks rated, then which types to use / avoid. */
-function plainHit(foe, attackers) {
-  const b = typeBuckets(foe, attackers[0]);
-  const rows = attackers.flatMap(a => { const r = E.rankAttacks(a, foe); return r.rows.map(x => ({ ...x, known: r.known, who: a })); });
-  const multi = attackers.length > 1;
-  const mine = rows.length ? `<div class="pk-sec"><div class="pk-lbl">Your attacks</div>${rows.slice(0, 8).map(r => `<div class="mrow">${icon(r.mult, "off")}
-      <span class="mname">${multi ? `<small>${esc(r.who.name)}:</small> ` : ""}${esc(r.known ? r.move.n : `${tn(r.type)} moves`)}</span>${typeBadge(r.type, "sm")}${wordTag(r.mult, "off")}
-      ${r.note ? `<small class="hint">(${esc(r.note)})</small>` : ""}${r.maybe.map(x => `<small class="warnc">⚠ ${esc(maybeTxt2(x))}</small>`).join("")}</div>`).join("")}</div>` : "";
-  return `<div class="panel plain"><h3>How to hit ${esc(foe.name)} ${typeBadges(E.defTypes(foe))}</h3>${mine}
-    <div class="pk-sec"><div class="pk-lbl good">Use</div><div class="pk-types">${b.strong.map(tchip).join("") || `<span class="hint">Nothing is super effective.</span>`}</div></div>
-    <div class="pk-sec"><div class="pk-lbl bad">Avoid</div><div class="pk-types">${[...b.weak, ...b.none].map(tchip).join("") || `<span class="hint">Nothing is resisted.</span>`}</div></div>
-    ${whyLine(b.surprising)}</div>`;
+function threatLines(mu, me) {
+  const seen = new Set();
+  const main = [...mu.thr.known, ...mu.thr.stab].sort((a, b) => b.mult - a.mult).filter(r => !seen.has(r.type) && seen.add(r.type));
+  const top = main[0]?.mult ?? 0;
+  const lines = main.slice(0, 3).map(r => `<li>Their ${r.kind === "known" ? `${esc(r.move.n)} (${tn(r.type)})` : `${tn(r.type)} attacks`} ${r.kind === "known" ? "does" : "do"} ${wtag(r.mult, "def")} to ${esc(me.name)}${whySmall(r)}.</li>`);
+  const cov = mu.thr.cov.filter(r => r.mult >= 2 && r.mult > top).slice(0, 2);
+  if (cov.length) lines.push(`<li class="g-warn">⚠ They might also carry ${cov.map(r => `${esc(r.move.n)} (${tn(r.type)}) — ${plainWord(r.mult)}`).join(", or ")}.</li>`);
+  return lines.join("");
 }
 
-/** "What hurts X": the opponent's attacks rated against you, then dangerous / safe types. */
-function plainTakes(me, foes) {
-  const b = typeBuckets(me, foes[0]);
-  const rows = [];
-  for (const f of foes) {
-    const thr = E.threats(f, me);
-    const tag = s => foes.length > 1 ? `${f.name}: ${s}` : s;
-    for (const r of thr.known) rows.push({ ...r, label: tag(r.move.n), why: "seen" });
-    for (const r of thr.stab) if (!thr.known.some(k => k.type === r.type)) rows.push({ ...r, label: tag(`${tn(r.type)} attacks`), why: "its own type" });
-    for (const r of thr.cov.filter(r => r.mult >= 2).slice(0, 2)) rows.push({ ...r, label: tag(r.move.n), why: "might have" });
-  }
-  const theirs = rows.length ? `<div class="pk-sec"><div class="pk-lbl">Their attacks</div>${rows.map(r => `<div class="mrow">${icon(r.mult, "def")}
-      <span class="mname">${esc(r.label)} <small class="hint">${r.why}</small></span>${typeBadge(r.type, "sm")}${wordTag(r.mult, "def")}
-      ${r.note ? `<small class="hint">(${esc(r.note)})</small>` : ""}${r.maybe.map(x => `<small class="warnc">⚠ ${esc(maybeTxt2(x))}</small>`).join("")}</div>`).join("")}</div>` : "";
-  return `<div class="panel plain"><h3>What hurts ${esc(me.name)} ${typeBadges(E.defTypes(me))}</h3>${theirs}
-    <div class="pk-sec"><div class="pk-lbl bad">Danger</div><div class="pk-types">${b.strong.map(tchip).join("") || `<span class="hint">No weaknesses.</span>`}</div></div>
-    <div class="pk-sec"><div class="pk-lbl good">Safe</div><div class="pk-types">${[...b.weak, ...b.none].map(tchip).join("") || `<span class="hint">No resistances.</span>`}</div></div>
-    ${whyLine(b.surprising)}</div>`;
-}
-
-/** The quick-glance answer: keep this Pokémon in? Yes (why) / No (switch to whom). */
-function glance(me, foe, rec) {
-  const mu = rec.mu, b = rec.best;
-  const best = mu.atk.rows[0];
+/** The quick-glance answer: keep this Pokémon in? YES (why + what to do) / NO (why + switch to) / RISKY. */
+function glance(me, foe, d) {
+  const mu = d.mu, b = d.best;
   const top = [...mu.thr.known, ...mu.thr.stab].sort((a, c) => c.mult - a.mult)[0];
-  const keep = b.kind !== "switch";
-  const youHit = best ? `your ${!mu.atk.known || !best.move.n || best.move.generic ? `${tn(best.type)} attacks do` : `${best.move.n} does`} <b>${plainWord(best.mult)}</b>` : "you have no damaging moves";
-  const theyHit = top ? `their ${tn(top.type)} attacks do <b>${plainWord(top.mult)}</b> to you` : "";
-  const spd = mu.spd.v > 0 ? " You're probably faster." : mu.spd.v < 0 ? " They're probably faster." : "";
-  let why;
-  if (keep) {
-    if (mu.O >= 2 && (!top || top.mult < 2)) why = `You have the advantage: ${youHit}, and ${theyHit}.`;
-    else if (mu.O >= 2) why = `It's a race: ${youHit}, but ${theyHit}.${spd}`;
-    else if (top && top.mult <= .5) why = `They can barely hurt you: ${theyHit}. A safe turn to attack or set up.`;
-    else if (mu.verdict === "bad") why = `Not great: ${theyHit}, and ${youHit}. ${S.my.length ? "But no teammate does clearly better." : "Add your team in Teams to get switch suggestions."}`;
-    else why = `It's an even matchup: ${youHit}, and ${theyHit}.`;
-  } else why = `You're at a disadvantage: ${theyHit}, and ${youHit}.`;
-  const cov = mu.thr.cov.filter(r => r.mult >= 2 && r.mult > (top?.mult ?? 0))[0];
-  const warn = cov ? `<p class="g-warn">⚠ It might also carry ${esc(cov.move.n)} (${tn(cov.type)}), which does ${plainWord(cov.mult)} to you.</p>` : "";
-  let go = "";
-  const good = rec.switches.filter(s => s.value > -1);
-  if (!keep) {
-    const s = rec.switches[0];
-    go = `<div class="g-go" data-act="set-active" data-side="my" data-i="${s.c.idx}" title="Click when you switch">${sprite(s.c.p?.id, "mspr")}
-      <div><div class="g-go-h">Switch to <b>${esc(s.c.name)}</b> ${typeBadges(s.c.types)}</div>
-      <div class="g-go-d">${cap(`it takes ${plainWord(s.incoming)} from ${top ? `their ${tn(top.type)} attacks` : "their attacks"} and hits back for ${plainWord(s.mu.O)}`)}.</div>
-      ${good.length > 1 ? `<div class="g-go-d hint">Also OK: ${good.slice(1, 3).map(x => esc(x.c.name)).join(", ")}</div>` : ""}</div></div>`;
+  const T = top?.mult ?? 1;
+  let head;
+  if (d.answer === "yes") {
+    head = mu.O >= 2 && T < 2 ? "You have the type advantage." : mu.O >= 2 ? "It's a race — you both hit each other hard." + (mu.spd.v > 0 ? " You're probably faster, so you hit first." : mu.spd.v < 0 ? " They're probably faster, so be careful." : "")
+      : T <= .5 ? "They can barely hurt you." : "It's an even matchup — neither side has a type advantage.";
+  } else if (d.answer === "no") {
+    head = mu.verdict === "bad" || (T >= 2 && mu.O < 2) ? "You're at a type disadvantage."
+      : mu.O >= 2 && T >= 2 ? `It's a race — you both hit each other hard — but ${esc(b.target.name)} handles it much better.`
+      : `It's even, but ${esc(b.target.name)} has a clear advantage here.`;
+  } else head = "You're at a type disadvantage, but nothing on your team does better.";
+
+  let todo = "";
+  if (d.answer === "no") {
+    const s = d.switches[0];
+    const t = s.c;
+    const others = d.switches.slice(1).filter(x => x.mu.score >= 1.5).slice(0, 3);
+    const clickAttr = t.hypo ? `data-act="set-types" data-t="${t.hypoType}" title="Set your Pokémon to this type"` : `data-act="set-active" data-side="my" data-i="${t.idx}" title="Click when you switch"`;
+    todo = `<div class="g-go" ${clickAttr}>${t.hypo ? `<span class="tb big" style="--c:${TYPE_COLOR[t.hypoType]}">${tn(t.hypoType)}</span>` : sprite(t.p?.id, "mspr")}
+      <div><div class="g-go-h">Switch to ${t.hypo ? `<b>a ${tn(t.hypoType)}-type</b> Pokémon` : `<b>${esc(t.name)}</b> ${typeBadges(t.types)}`}</div>
+      <div class="g-go-d">${cap(`it takes ${plainWord(s.incoming)} from ${top ? `their ${tn(top.type)} attacks` : "their attacks"}, and its best attack does ${plainWord(s.mu.O)} to ${esc(foe.name)}`)}.</div>
+      ${others.length ? `<div class="g-go-d hint">Also good: ${others.map(x => x.c.hypo ? `<button class="small linkish" data-act="set-types" data-t="${x.c.hypoType}">${tn(x.c.hypoType)}-type</button>` : `<button class="small linkish" data-act="set-active" data-side="my" data-i="${x.c.idx}">${esc(x.c.name)}</button>`).join(" ")}</div>` : ""}
+      ${d.hypothetical ? `<div class="g-go-d hint">No team entered, so these are the best <i>types</i> to bring in. Add your team in Teams to get exact Pokémon.</div>` : ""}</div></div>`;
+  } else {
+    const verb = b.kind === "setup" ? `Set up: ${esc(b.title.includes("—") ? b.title.split("— ")[1] : "use a boosting, status or hazard move")}` : `Attack${b.title.includes("—") ? ` with <b>${esc(b.title.split("— ")[1])}</b>` : ""}`;
+    todo = `<div class="g-do ${b.kind}">➜ ${verb}${d.answer === "risky" ? " — or let this Pokémon take the hit so a healthier teammate can come in safely." : "."}</div>`;
   }
-  return `<div class="glance ${keep ? "keep" : "out"}">
-    <div class="g-ans"><span class="g-q">Keep ${esc(me.name)} in?</span><span class="g-big">${keep ? "YES" : "NO"}</span></div>
-    <div class="g-body"><p class="g-why">${why}</p>${warn}${go}</div></div>`;
+  const speed = mu.spd.known ? `<li>${mu.spd.v > 0 ? "You're probably faster (you move first)." : mu.spd.v < 0 ? "They're probably faster (they move first)." : "Your speeds are close — it could go either way."}</li>` : "";
+  return `<div class="glance ${d.answer}">
+    <div class="g-ans"><span class="g-q">Keep ${esc(me.name)} in?</span><span class="g-big">${d.answer === "yes" ? "YES" : d.answer === "no" ? "NO" : "RISKY"}</span></div>
+    <div class="g-body"><p class="g-why">${head}</p>
+      <ul class="g-list">${attackLines(mu, foe)}${threatLines(mu, me)}${speed}</ul>
+      ${todo}</div></div>`;
+}
+
+/** Ranked answers to an opponent when your own active isn't chosen yet. */
+function answersFor(foe) {
+  const team = benchFor([]);
+  const pool = team.length ? team : E.typeCandidates();
+  const rows = pool.map(c => ({ c, mu: E.matchup(c, foe) })).map(x => ({ ...x, value: x.mu.score, incoming: x.mu.T })).sort((a, b) => b.value - a.value);
+  if (team.length) return `<div class="panel"><h3>Best answers to ${esc(foe.name)} on your team</h3>${switchList(rows, foe)}</div>`;
+  return `<div class="panel"><h3>Best types to use against ${esc(foe.name)}</h3><div class="type-answers">${rows.slice(0, 5).map(r =>
+    `<button class="ta" data-act="set-types" data-t="${r.c.hypoType}"><span class="tb" style="--c:${TYPE_COLOR[r.c.hypoType]}">${tn(r.c.hypoType)}</span>
+     <span>hits ${wtag(r.mu.O, "off")}, takes ${wtag(r.mu.T, "def")}</span></button>`).join("")}</div>
+    <p class="hint small">Add your team in Teams to get exact Pokémon instead of types.</p></div>`;
 }
 
 function switchList(switches, foe) {
   if (!switches.length) return `<p class="hint">Add your team (Teams tab) to see switch-ins. Fainted Pokémon are skipped.</p>`;
-  return `<div class="swl">${switches.map(s => `<div class="sw" data-act="set-active" data-side="my" data-i="${s.c.idx}" title="Click when you switch to it">
-      ${sprite(s.c.p?.id, "mspr")}<div class="sw-n"><b>${esc(s.c.name)}</b><div>${typeBadges(s.c.types)}</div></div>
+  return `<div class="swl">${switches.map(s => `<div class="sw" ${s.c.hypo ? `data-act="set-types" data-t="${s.c.hypoType}" title="Set your Pokémon to this type"` : `data-act="set-active" data-side="my" data-i="${s.c.idx}" title="Click when you switch to it"`}>
+      ${s.c.hypo ? `<span class="tb" style="--c:${TYPE_COLOR[s.c.hypoType]}">${typeName(s.c.hypoType)}</span>` : sprite(s.c.p?.id, "mspr")}<div class="sw-n"><b>${esc(s.c.name)}</b><div>${typeBadges(s.c.types)}</div></div>
       <div class="sw-e"><span title="Damage it takes from their likely move">takes ${eff(s.incoming ?? s.mu.T, "def")}</span><span title="Its best hit on them">hits ${eff(s.mu.O, "off")}</span>
       ${s.mu.spd.known ? `<span class="spd ${s.mu.spd.v > 0 ? "fast" : s.mu.spd.v < 0 ? "slow" : ""}">${s.mu.spd.v > 0 ? "faster" : s.mu.spd.v < 0 ? "slower" : "≈ speed"}</span>` : ""}</div>
       <span class="sw-v" style="background:${scoreColor(s.value)}">${s.value.toFixed(1)}</span></div>`).join("")}</div>`;
@@ -320,37 +301,25 @@ function switchList(switches, foe) {
 
 function singlesResults(me, foe) {
   if (!foe && !me) return `<div class="empty-results"><p>Pick the <b>opponent</b> (press <kbd>/</kbd>) and <b>your</b> Pokémon (press <kbd>1</kbd>–<kbd>6</kbd> or <kbd>M</kbd>).</p><p class="hint">Don't know the species? Tap its type(s) in the colored grid.</p></div>`;
-  if (foe && !me) {
-    // just the opponent: who on my team answers it best?
-    const bench = benchFor([]).map(c => ({ c, mu: E.matchup(c, foe), value: 0 }));
-    bench.forEach(b => (b.value = b.mu.score));
-    bench.sort((a, b) => b.value - a.value);
-    return `<div class="grid2">
-      ${plainHit(foe, [])}
-      <div class="panel"><h3>Best answers from your team</h3>${switchList(bench, foe)}</div>
-    </div>`;
-  }
-  if (me && !foe) return `<div class="grid2">${plainTakes(me, [])}<div class="panel"><p class="hint">Now pick the opponent (press <kbd>/</kbd>).</p></div></div>`;
+  if (foe && !me) return answersFor(foe);
+  if (me && !foe) return `<div class="empty-results"><p>Now pick the opponent (press <kbd>/</kbd>, or tap its types).</p></div>`;
 
   const bench = benchFor([S.act.my[0]]);
-  const rec = E.recommend(me, foe, bench);
-  const mu = rec.mu;
+  const d = E.decide(me, foe, bench);
+  const mu = d.mu;
   const cov = E.learnableCoverage(me, foe);
-  return `${glance(me, foe, rec)}
-    <div class="grid2">
-      ${plainHit(foe, [me])}
-      ${plainTakes(me, [foe])}
-    </div>
-    <details class="panel detail" ${S.detailOpen ? "open" : ""}>
-      <summary><h3>Move &amp; switch recommendations</h3><span class="hint">Top pick: ${esc(rec.best.title)} · tap to ${S.detailOpen ? "hide" : "see scores, damage and all switch-ins"}</span></summary>
-      ${banner(rec, mu.verdict)}
+  const open = S.detailOpen !== false;
+  return `${glance(me, foe, d)}
+    <details class="panel detail" ${open ? "open" : ""}>
+      <summary><h3>Move &amp; switch recommendations</h3><span class="hint">scores, damage estimates and every switch-in</span></summary>
+      ${banner(d, mu.verdict)}
       <div class="speed ${mu.spd.v > 0 ? "fast" : mu.spd.v < 0 ? "slow" : ""}">${esc(mu.spd.label)}${me.moves.some(m => m.pr > 0 && m.c !== "X") ? ` · you have priority: ${me.moves.filter(m => m.pr > 0 && m.c !== "X").map(m => esc(m.n)).join(", ")}` : ""}</div>
-      ${optionBars(rec.options)}
+      ${optionBars(d.options)}
       <div class="grid3">
         <div class="panel"><h3>Your attacks on ${esc(foe.name)}</h3>${attacksTable(mu.atk.rows, mu.atk.known, me, foe)}
           ${!mu.atk.known && cov.length ? `<div class="sugg"><b>${esc(me.name)} can learn:</b> ${cov.slice(0, 4).map(r => `${moveChip(r.move)} ${eff(r.mult)}`).join(" ")}</div>` : ""}</div>
         <div class="panel"><h3>${esc(foe.name)}'s threats to you</h3>${threatsTable(mu.thr, foe)}</div>
-        <div class="panel"><h3>Switch-ins</h3>${switchList(rec.switches, foe)}</div>
+        <div class="panel"><h3>${d.hypothetical ? "Best types to switch to" : "Switch-ins"}</h3>${switchList(d.switches.slice(0, d.hypothetical ? 6 : 6), foe)}</div>
       </div>
     </details>`;
 }
@@ -360,7 +329,7 @@ function doublesResults(mine, foes) {
   const ms = mine.filter(Boolean);
   if (!fs.length || !ms.length) {
     return `<div class="empty-results"><p>Doubles: pick both opponents (Slot A / B) and your two active Pokémon.</p></div>
-      ${fs.length ? `<div class="grid2">${fs.map(f => plainHit(f, ms)).join("")}</div>` : ""}`;
+      ${fs.length && !ms.length ? fs.map(answersFor).join("") : ""}`;
   }
   const activeIdx = slots().map(k => S.act.my[k]).filter(i => i != null);
   const bench = benchFor(activeIdx);
@@ -385,8 +354,7 @@ function doublesResults(mine, foes) {
       ${optionBars(rec.options)}
     </div>`;
   }).join("");
-  return `<div class="grid2">${fs.map(f => plainHit(f, ms)).join("")}${ms.map(m => plainTakes(m, fs)).join("")}</div>
-    <div class="grid2">${cards}</div>`;
+  return `<div class="grid2">${cards}</div>`;
 }
 
 function previewMatrix() {
@@ -416,44 +384,6 @@ function previewMatrix() {
   </details>`;
 }
 
-
-// ====================== side chart (battle tab) ======================
-function renderSideChart() {
-  const mine = slots().map(k => resolved("my", k)).filter(Boolean);
-  const foes = slots().map(k => resolved("foe", k)).filter(Boolean);
-  const myAtk = new Set(), foeAtk = new Set(), myDef = new Set(), foeDef = new Set();
-  for (const m of mine) { E.attackMoves(m).list.forEach(x => myAtk.add(x.t)); E.defTypes(m).forEach(t => myDef.add(t)); }
-  for (const f of foes) {
-    E.stabTypes(f).forEach(t => foeAtk.add(t));
-    f.moves.filter(m => m.c !== "X").forEach(m => foeAtk.add(m.t));
-    E.defTypes(f).forEach(t => foeDef.add(t));
-  }
-  const any = mine.length + foes.length > 0;
-  const me = resolved("my", S.focus.my) || mine[0], foe = resolved("foe", S.focus.foe) || foes[0];
-  const word = m => m === 0 ? "no damage" : m === 2 ? "double damage" : m === .5 ? "half damage" : m === 4 ? "4× damage" : m === .25 ? "quarter damage" : `${fmtX(m)}`;
-  const sym = m => m === 1 ? "" : m === .5 ? "½" : m === .25 ? "¼" : String(m);
-  const cls = m => m === 0 ? "z" : m > 1 ? "s" : m < 1 ? "n" : "";
-  let h = `<div class="sc-head"><h3>Type chart</h3>${any ? `<div class="sc-legend"><span class="lg you">your attacks → them</span><span class="lg them">their attacks → you</span></div>` : ""}</div>
-    <table class="schart"><tr><th class="corner">ATK↓ DEF→</th>${TYPES.map(t => `<th class="${foeDef.has(t) ? "def-them" : ""} ${myDef.has(t) ? "def-you" : ""} ${any && !foeDef.has(t) && !myDef.has(t) ? "dim" : ""}" title="Defending: ${typeName(t)}"><span class="tb v" style="--c:${TYPE_COLOR[t]}">${TYPE_ABBR[t]}</span></th>`).join("")}
-    ${foe ? `<th class="tot them-col" title="Against ${esc(foe.name)}'s full typing">→${esc(foe.name.split(" ")[0].slice(0, 7))}</th>` : ""}${me ? `<th class="tot you-col" title="Against ${esc(me.name)}'s full typing">→${esc(me.name.split(" ")[0].slice(0, 7))}</th>` : ""}</tr>`;
-  for (const a of TYPES) {
-    const rowYou = myAtk.has(a), rowThem = foeAtk.has(a);
-    h += `<tr><th class="${rowYou ? "atk-you" : ""} ${rowThem ? "atk-them" : ""} ${any && !rowYou && !rowThem ? "dim" : ""}"><span class="tb v" style="--c:${TYPE_COLOR[a]}">${TYPE_ABBR[a]}</span></th>`;
-    for (const d of TYPES) {
-      const m = CHART[a][d];
-      const rel = [];
-      if (rowYou && foeDef.has(d)) rel.push("you");
-      if (rowThem && myDef.has(d)) rel.push("them");
-      const lit = rowYou || rowThem || foeDef.has(d) || myDef.has(d);
-      h += `<td class="c ${cls(m)} ${rel.map(r => `rel-${r}`).join(" ")} ${any && !lit ? "dim" : ""}" title="${typeName(a)} → ${typeName(d)}: ${word(m)}">${sym(m) || (rel.length ? "1" : "")}</td>`;
-    }
-    if (foe) { const m = E.hit(a, me || { ability: null }, foe).mult; h += `<td class="c tot ${cls(m)} ${rowYou ? "rel-you" : ""}" title="${typeName(a)} → ${esc(foe.name)}: ${word(m)}">${sym(m) || "1"}</td>`; }
-    if (me) { const m = E.hit(a, foe || { ability: null }, me).mult; h += `<td class="c tot ${cls(m)} ${rowThem ? "rel-them" : ""}" title="${typeName(a)} → ${esc(me.name)}: ${word(m)}">${sym(m) || "1"}</td>`; }
-    h += `</tr>`;
-  }
-  h += `</table><p class="hint small">Rows attack, columns defend. The rows and columns of the types in this battle stay lit (everything they're good or bad against); the rest is dimmed. Outlined cells are the direct matchups: <b class="c-you">blue</b> = your attacks on them, <b class="c-them">red</b> = their attacks on you. The last two columns combine both types of each Pokémon (and known abilities).</p>`;
-  $("#side-chart").innerHTML = h;
-}
 
 // ====================== team tab ======================
 function renderTeam() {
@@ -634,6 +564,7 @@ const ACTIONS = {
   "toggle-ko": d => { const m = S[d.side][+d.i]; m.fainted = !m.fainted; },
   type: d => toggleType(d.side, d.t),
   "clear-active": d => setQuick(d.side, +d.k, null),
+  "set-types": d => setQuick("my", S.focus.my, { types: [d.t], tera: null, teraOn: false, moves: [], ability: null }),
   ability: d => { const s = activeSpec(d.side, +d.k); if (s) s.ability = s.ability === d.ab ? null : d.ab; },
   "tera-on": d => { const s = activeSpec(d.side, +d.k); if (s) s.teraOn = true; },
   "rm-move": d => { const s = activeSpec(d.side, +d.k); s?.moves.splice(+d.j, 1); },
@@ -684,8 +615,6 @@ function bind() {
     if (e.target.matches("details.preview")) { S.previewClosed = !e.target.open; save(); }
     if (e.target.matches("details.detail")) {
       S.detailOpen = e.target.open; save();
-      const h = e.target.querySelector("summary .hint");
-      if (h) h.textContent = h.textContent.replace(/tap to .*/, `tap to ${S.detailOpen ? "hide" : "see scores, damage and all switch-ins"}`);
     }
   }, true);
   document.addEventListener("change", e => {
