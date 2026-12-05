@@ -97,7 +97,10 @@ function stabVs(c, t) {
   }
   return best;
 }
-const effTone = m => m >= 4 ? "e4" : m >= 2 ? "e2" : m === 1 ? "e1" : m === 0 ? "e0" : m <= .25 ? "eq" : "eh";
+// Strip colour, always from your point of view: on offence high is good, on defence low is good.
+const effTone = (m, def = false) => def
+  ? (m <= .25 ? "g2" : m < 1 ? "g1" : m === 1 ? "n" : m >= 4 ? "dr" : "r")
+  : (m >= 4 ? "g2" : m >= 2 ? "g1" : m === 1 ? "n" : m === 0 ? "dr" : m <= .25 ? "r" : "o");
 
 // ====================== battle tab ======================
 function renderBattle() {
@@ -127,13 +130,15 @@ function renderBattle() {
     // type picker reflects focused active
     const cur = E.resolve(activeSpec(side, S.focus[side]));
     const curTypes = cur ? cur.types : [];
-    // On the opponent's buttons: how hard your Pokémon's best STAB hits each type
-    const mine = side === "foe" ? E.resolve(activeSpec("my", S.focus.my)) : null;
-    $(`[data-types="${side}"]`).classList.toggle("has-eff", !!mine);
+    // Strips: on the opponent's buttons, how hard your Pokémon hits each type (offence);
+    // on yours, how hard their Pokémon hits each type (defence). Green is always good for you.
+    const other = side === "foe" ? "my" : "foe";
+    const atkr = E.resolve(activeSpec(other, S.focus[other]));
+    $(`[data-types="${side}"]`).classList.toggle("has-eff", !!atkr);
     $(`[data-types="${side}"]`).innerHTML = TYPES.map(t => {
-      const e = mine && stabVs(mine, t);
-      const strip = e ? `<b class="eff ${effTone(e.mult)}">${fracTxt(e.mult)}×</b>` : "";
-      const tip = e ? ` — ${esc(mine.name)}'s ${typeName(e.type)} hits ${typeName(t)} ${fracTxt(e.mult)}×` : "";
+      const e = atkr && stabVs(atkr, t);
+      const strip = e ? `<b class="eff ${effTone(e.mult, side === "my")}">${fracTxt(e.mult)}×</b>` : "";
+      const tip = e ? ` — ${esc(atkr.name)}'s ${typeName(e.type)} hits ${typeName(t)} ${fracTxt(e.mult)}×` : "";
       return `<button class="tchip ${curTypes.includes(t) ? "on" : ""}" style="--c:${TYPE_COLOR[t]}" data-act="type" data-side="${side}" data-t="${t}" title="${curTypes.includes(t) ? "Remove" : "Add"} ${typeName(t)}${tip}" aria-pressed="${curTypes.includes(t)}">${typeIcon(t)}<span>${typeName(t)}</span>${strip}</button>`;
     }).join("");
 

@@ -18,8 +18,8 @@ A fast, static web tool for deciding what to do each turn in competitive Pokémo
   Pursuit, entry hazards on your switch-ins, weather, terrain, screens, fixed-damage and weight-based moves, Foul
   Play / Body Press / Psyshock, always-crit and ability-ignoring moves. Every move effect in the game was reviewed
   (see `scripts/build_data.py` and `js/movefx.js`).
-- **Effectiveness strips** — with your Pokémon picked, each of the opponent's type buttons shows how hard your best
-  STAB hits that type (green 2×/4× → grey 1× → orange ½× / red ¼× / dark red 0×).
+- **Effectiveness strips** — the opponent's type buttons show how hard your Pokémon's best STAB hits each type, and
+  your type buttons show how hard theirs hits each type. Green is always good for you, grey is 1×, orange/red bad.
 - **Learn the type chart** — with nothing picked, the chart beside the battle is the full 18×18 chart. Pick a
   Pokémon and it shrinks to only the rows and columns that matter (your types vs theirs, plus the combined
   dual-type column); optional *Quiz me* hides the answers until you tap them.
