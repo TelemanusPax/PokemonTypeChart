@@ -67,6 +67,8 @@ const VARPOW = ["lowkick", "heavyslam"];
 export const isDamaging = m => m && m.c !== "X" && (m.p > 0 || FIXED.some(t => has(m, t)) || VARPOW.some(t => has(m, t)));
 
 export function moveType(m, user, fld) {
+  // Judgment / Multi-Attack match the Plate / Memory, i.e. Arceus's or Silvally's current type
+  if ((m.k === "judgment" || m.k === "multi-attack") && user.p?.k?.match(/^(arceus|silvally)-/)) return user.types[0];
   if (!m.fx) return m.t;
   if (has(m, "revdance")) return user.types[0];
   if (has(m, "weatherball") && fld?.weather) return { rain: "water", sun: "fire", sand: "rock", snow: "ice" }[fld.weather];

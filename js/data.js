@@ -53,6 +53,15 @@ export async function loadData() {
     fetch("data/pokedex.json").then(r => r.json()),
     fetch("data/moves.json").then(r => r.json()),
   ]);
+  // Arceus and Silvally change type with their Plate / Memory: add one entry per type
+  // (stable ids: 100000 + base id * 100 + type index; sprites use the base Pokémon).
+  for (const base of dex.filter(p => p.k === "arceus" || p.k === "silvally")) {
+    const label = base.k[0].toUpperCase() + base.k.slice(1);
+    base.n = `${label} (Normal)`;
+    TYPES.forEach((t, i) => {
+      if (t !== "normal") dex.push({ ...base, id: 100000 + base.id * 100 + i, k: `${base.k}-${t}`, n: `${label} (${typeName(t)})`, t: [t] });
+    });
+  }
   DB.dex = dex;
   for (const p of dex) {
     p.search = norm(p.n) + (p.tag?.includes("gmax") ? " gmax" : "") + (p.tag?.includes("mega") ? " mega" : "");
@@ -97,6 +106,30 @@ export function search(list, query, limit = 8) {
 }
 
 export const spriteUrl = id =>
-  `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
+  `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id >= 100000 ? Math.floor((id - 100000) / 100) : id}.png`;
 
 export const typeName = t => t ? t[0].toUpperCase() + t.slice(1) : "";
+
+/**
+ * Match a Showdown species name ("Necrozma-Dusk-Mane", "Arceus-Fairy", "Indeedee-F", "Gastrodon-East")
+ * to a Pokédex entry. Cosmetic or extra suffixes the data doesn't have are dropped one at a time.
+ */
+export function findSpecies(name) {
+  const tryName = n => {
+    const s = squash(n);
+    if (!s) return null;
+    return DB.dex.find(p => p.key === s) || DB.dex.find(p => squash(p.n) === s)
+      || DB.dex.find(p => p.key.startsWith(s)) || search(DB.dex, n, 1)[0] || null;
+  };
+  let n = name.trim();
+  for (;;) {
+    const p = tryName(n);
+    if (p) return p;
+    const cut = n.lastIndexOf("-");
+    if (cut <= 0) return null;
+    n = n.slice(0, cut);
+  }
+}
+
+/** Showdown-style species name from the data key ("necrozma-dusk" → "Necrozma-Dusk"). */
+export const showdownName = p => p.k.split("-").map(w => w[0].toUpperCase() + w.slice(1)).join("-");

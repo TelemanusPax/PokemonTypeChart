@@ -1,4 +1,4 @@
-import { TYPES, TYPE_COLOR, TYPE_ABBR, CHART, DB, loadData, search, spriteUrl, typeName, typeEff, squash } from "./data.js";
+import { TYPES, TYPE_COLOR, TYPE_ABBR, CHART, DB, loadData, search, spriteUrl, typeName, typeEff, squash, findSpecies, showdownName } from "./data.js";
 import * as E from "./engine.js";
 import { typeIcon } from "./icons.js";
 
@@ -540,11 +540,6 @@ function renderChart() {
 }
 
 // ====================== showdown import/export ======================
-function findSpecies(name) {
-  const s = squash(name);
-  return DB.dex.find(p => p.key === s) || DB.dex.find(p => squash(p.n) === s)
-    || DB.dex.find(p => p.key.startsWith(s)) || search(DB.dex, name, 1)[0];
-}
 function findMove(name) {
   const s = squash(name);
   return DB.moves.find(m => squash(m.n) === s) || search(DB.moves, name, 1)[0];
@@ -575,7 +570,7 @@ function parseShowdown(text) {
 function exportShowdown() {
   return S.my.map(m => {
     const c = E.resolve(m);
-    return [c.name, m.ability ? `Ability: ${m.ability}` : "", m.tera ? `Tera Type: ${typeName(m.tera)}` : "",
+    return [c.p ? showdownName(c.p) : c.name, m.ability ? `Ability: ${m.ability}` : "", m.tera ? `Tera Type: ${typeName(m.tera)}` : "",
       ...m.moves.map(id => `- ${DB.moveById.get(id)?.n}`)].filter(Boolean).join("\n");
   }).join("\n\n");
 }

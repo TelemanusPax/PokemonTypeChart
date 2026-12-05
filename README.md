@@ -47,6 +47,7 @@ python scripts/build_data.py
 node tests/engine.test.mjs      # keep/switch decisions across scenarios, every type pair and every Pokémon
 node tests/mechanics.test.mjs   # abilities, Tera, Freeze-Dry, Flying Press, Scrappy, ...
 node tests/movefx.test.mjs      # how the opponent's revealed moves bias the advice (and every move evaluates)
+node tests/import.test.mjs      # Showdown names (Necrozma-Dusk-Mane, Arceus-Fairy, Indeedee-F, ...) match the right Pokémon
 ```
 
 ## Run locally
