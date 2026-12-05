@@ -87,6 +87,18 @@ const scoreColor = s => `hsl(${Math.round(Math.max(-6, Math.min(6, s)) * 10 + 60
 const VERDICT = { good: "Favorable", even: "Even", bad: "Poor" };
 const ACTION = { attack: "Attack", setup: "Set up", switch: "Switch" };
 
+/** Best STAB multiplier of a Pokémon against a single defending type. */
+function stabVs(c, t) {
+  const def = E.resolve({ types: [t] });
+  let best = null;
+  for (const a of E.stabTypes(c)) {
+    const mult = E.hit(a, c, def).mult;
+    if (!best || mult > best.mult) best = { type: a, mult };
+  }
+  return best;
+}
+const effTone = m => m >= 4 ? "e4" : m >= 2 ? "e2" : m === 1 ? "e1" : m === 0 ? "e0" : m <= .25 ? "eq" : "eh";
+
 // ====================== battle tab ======================
 function renderBattle() {
   for (const side of ["my", "foe"]) {
@@ -115,8 +127,15 @@ function renderBattle() {
     // type picker reflects focused active
     const cur = E.resolve(activeSpec(side, S.focus[side]));
     const curTypes = cur ? cur.types : [];
-    $(`[data-types="${side}"]`).innerHTML = TYPES.map(t =>
-      `<button class="tchip ${curTypes.includes(t) ? "on" : ""}" style="--c:${TYPE_COLOR[t]}" data-act="type" data-side="${side}" data-t="${t}" title="${curTypes.includes(t) ? "Remove" : "Add"} ${typeName(t)}" aria-pressed="${curTypes.includes(t)}">${typeIcon(t)}<span>${typeName(t)}</span></button>`).join("");
+    // On the opponent's buttons: how hard your Pokémon's best STAB hits each type
+    const mine = side === "foe" ? E.resolve(activeSpec("my", S.focus.my)) : null;
+    $(`[data-types="${side}"]`).classList.toggle("has-eff", !!mine);
+    $(`[data-types="${side}"]`).innerHTML = TYPES.map(t => {
+      const e = mine && stabVs(mine, t);
+      const strip = e ? `<b class="eff ${effTone(e.mult)}">${fracTxt(e.mult)}×</b>` : "";
+      const tip = e ? ` — ${esc(mine.name)}'s ${typeName(e.type)} hits ${typeName(t)} ${fracTxt(e.mult)}×` : "";
+      return `<button class="tchip ${curTypes.includes(t) ? "on" : ""}" style="--c:${TYPE_COLOR[t]}" data-act="type" data-side="${side}" data-t="${t}" title="${curTypes.includes(t) ? "Remove" : "Add"} ${typeName(t)}${tip}" aria-pressed="${curTypes.includes(t)}">${typeIcon(t)}<span>${typeName(t)}</span>${strip}</button>`;
+    }).join("");
 
     // active cards
     $(`[data-cards="${side}"]`).innerHTML = slots().map(k => activeCard(side, k)).join("");

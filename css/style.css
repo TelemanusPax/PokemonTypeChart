@@ -90,6 +90,17 @@ main { max-width: 1400px; margin: 0 auto; padding: 14px 16px 60px; }
 .tchip:active { transform: scale(.97); }
 .tchip.on { background: var(--c); border-color: #fff; color: #fff; font-weight: 800; text-shadow: 0 1px 2px #000c; box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 60%, transparent); }
 .tchip.on .ti { color: #fff; filter: drop-shadow(0 1px 1px #000a); }
+/* effectiveness strip on the opponent's type buttons (your best STAB vs that type) */
+.type-picker.has-eff { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+.type-picker.has-eff .tchip { gap: 3px; padding-left: 4px; font-size: 12.5px; }
+.type-picker.has-eff .tchip .ti { width: 15px; height: 15px; }
+.tchip .eff { margin: -6px -5px -6px auto; flex: none; align-self: stretch; display: flex; align-items: center; justify-content: center; min-width: 22px; padding: 0 2px; border-radius: 0 5px 5px 0; font-size: 11px; font-weight: 800; color: #fff; text-shadow: 0 1px 1px #0008; letter-spacing: 0; }
+.tchip .eff.e4 { background: #0f8a3c; }
+.tchip .eff.e2 { background: #2fa84f; }
+.tchip .eff.e1 { background: #3b4252; color: #c5cbd6; text-shadow: none; font-weight: 600; }
+.tchip .eff.eh { background: #d9772b; }
+.tchip .eff.eq { background: #cf3f30; }
+.tchip .eff.e0 { background: #7d1b1b; }
 .tb .ti { width: 14px; height: 14px; vertical-align: -3px; margin-right: 4px; filter: drop-shadow(0 1px 1px #0008); }
 .active-cards { display: grid; gap: 8px; }
 .doubles .active-cards { grid-template-columns: 1fr 1fr; }
