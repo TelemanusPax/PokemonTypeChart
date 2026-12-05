@@ -48,10 +48,13 @@ export const typeEff = (atk, defTypes) => defTypes.reduce((m, d) => m * CHART[at
 
 export const DB = { dex: [], byId: new Map(), moves: [], moveById: new Map(), moveByKey: new Map() };
 
+// Cache-busting version stamped into index.html by scripts/stamp.py (absent in tests).
+const VQ = globalThis.APP_VERSION ? `?v=${globalThis.APP_VERSION}` : "";
+
 export async function loadData() {
   const [dex, moves] = await Promise.all([
-    fetch("data/pokedex.json").then(r => r.json()),
-    fetch("data/moves.json").then(r => r.json()),
+    fetch(`data/pokedex.json${VQ}`).then(r => r.json()),
+    fetch(`data/moves.json${VQ}`).then(r => r.json()),
   ]);
   // Arceus and Silvally change type with their Plate / Memory: add one entry per type
   // (stable ids: 100000 + base id * 100 + type index; sprites use the base Pokémon).

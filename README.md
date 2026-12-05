@@ -55,3 +55,8 @@ node tests/import.test.mjs      # Showdown names (Necrozma-Dusk-Mane, Arceus-Fai
 ## Run locally
 Any static server, e.g. `python -m http.server 8765`, then open http://localhost:8765.
 No build step; plain HTML/CSS/ES modules.
+
+## Deploying
+Before committing changes to `js/`, `css/` or `data/`, run `python scripts/stamp.py`. It puts a content version on every
+file `index.html` loads, so a normal reload picks up a new deploy at once instead of mixing cached old files with new
+ones (GitHub Pages lets browsers cache files for 10 minutes).
