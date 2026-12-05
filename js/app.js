@@ -126,11 +126,12 @@ function renderBattle() {
 }
 
 // ====================== learning type chart (beside the battle) ======================
-// Highlights only the rows/columns that matter for the current matchup and darkens the rest.
-// Quiz mode hides the answers in the highlighted cells until you tap them, so you learn the chart
-// instead of reading the answer off the tool.
+// Nothing picked: the full chart. One side picked: every attacking type vs that Pokémon's type(s).
+// Both picked: only the rows and columns that matter — your types attacking theirs, and theirs
+// attacking yours — with the dual-type result. "Quiz me" (optional) hides those answers until tapped.
 const LC = { revealed: new Set(), sig: "" };
 const fracTxt = m => m === 1 ? "1" : m === .5 ? "½" : m === .25 ? "¼" : m === 0 ? "0" : String(m);
+const tone = m => m > 1 ? "s" : m === 0 ? "z" : m < 1 ? "n" : "u";
 function renderLearnChart() {
   const el = $("#learn-chart");
   if (!el) return;
@@ -139,51 +140,39 @@ function renderLearnChart() {
   const foeAtk = foe ? E.stabTypes(foe) : [], foeDef = foe ? E.defTypes(foe) : [];
   const sig = [myAtk, myDef, foeAtk, foeDef].map(x => x.join("+")).join("|");
   if (sig !== LC.sig) { LC.sig = sig; LC.revealed.clear(); }
-  const quiz = S.quiz !== false;
-  const active = myAtk.length || foeAtk.length;
-  const mine = (a, d) => myAtk.includes(a) && foeDef.includes(d);   // you → them
-  const theirs = (a, d) => foeAtk.includes(a) && myDef.includes(d); // them → you
-  const rowOn = a => myAtk.includes(a) || foeAtk.includes(a);
-  const colOn = d => foeDef.includes(d) || myDef.includes(d);
+  const quiz = S.quiz === true;
   const shown = key => !quiz || LC.revealed.has(key);
-  const head = (t, on, dir) => `<th class="lh ${on ? "on" : ""}" style="--c:${TYPE_COLOR[t]}" title="${typeName(t)}${dir}">${typeIcon(t)}</th>`;
+  const badge = t => `<span class="tb sm" style="--c:${TYPE_COLOR[t]}">${typeIcon(t)}${typeName(t)}</span>`;
+  const cellHtml = (m, key, title) => shown(key)
+    ? `<td class="c ${tone(m)}" title="${esc(title)}: ${fracTxt(m)}×">${fracTxt(m)}×</td>`
+    : `<td class="c hidden" data-act="learn-reveal" data-key="${key}" title="${esc(title)} — tap to check your answer">?</td>`;
 
-  let h = `<table class="lc ${active ? "focus" : ""}"><tr><th class="lc-corner"><span>ATK</span><span>DEF</span></th>${TYPES.map(d => head(d, colOn(d), " (defending)")).join("")}</tr>`;
-  for (const a of TYPES) {
-    h += `<tr>${head(a, rowOn(a), " (attacking)")}`;
-    for (const d of TYPES) {
-      const m = CHART[a][d];
-      const key = `${a}>${d}`;
-      const isMine = mine(a, d), isTheirs = theirs(a, d), key2 = isMine || isTheirs;
-      const cls = !active ? "" : key2 ? `key ${isMine ? "mine" : ""} ${isTheirs ? "theirs" : ""}` : rowOn(a) || colOn(d) ? "near" : "off";
-      const val = m === 1 ? "" : fracTxt(m);
-      const tone = m > 1 ? "s" : m === 0 ? "z" : m < 1 ? "n" : "u";
-      if (key2 && !shown(key)) h += `<td class="c ${cls} hidden" data-act="learn-reveal" data-key="${key}" title="${typeName(a)} attacking ${typeName(d)} — tap to check your answer">?</td>`;
-      else h += `<td class="c ${cls} ${tone}" ${key2 ? `title="${typeName(a)} attacking ${typeName(d)}: ${fracTxt(m)}×"` : ""}>${key2 && m === 1 ? "1" : val}</td>`;
-    }
-    h += `</tr>`;
+  /** Small table: attacking types (rows) × defending types (columns) + the combined dual-type column. */
+  const mini = (atk, def, who) => `<table class="lcx ${who}">
+      <tr><th></th>${def.map(d => `<th>${badge(d)}</th>`).join("")}${def.length > 1 ? `<th class="both">both</th>` : ""}</tr>
+      ${atk.map(a => `<tr><th>${badge(a)}</th>${def.map(d => cellHtml(CHART[a][d], `${a}>${d}`, `${typeName(a)} → ${typeName(d)}`)).join("")}
+        ${def.length > 1 ? (() => { const t = def.reduce((x, d) => x * CHART[a][d], 1); return cellHtml(t, `eq:${who}:${a}`, `${typeName(a)} → ${def.map(typeName).join("/")}`).replace('class="c', 'class="c both'); })() : ""}</tr>`).join("")}
+    </table>`;
+
+  let body, help;
+  if (me && foe) {
+    help = `Each row is an attacking type, each column a defending type.${quiz ? " Work out each <b>?</b>, then tap it to check." : ""}`;
+    body = `<div class="lc-sub mine">${esc(me.name)} attacking ${esc(foe.name)}</div>${mini(myAtk, foeDef, "mine")}
+      <div class="lc-sub theirs">${esc(foe.name)} attacking ${esc(me.name)}</div>${mini(foeAtk, myDef, "theirs")}`;
+  } else if (me || foe) {
+    const c = me || foe, def = me ? myDef : foeDef;
+    help = `Every attacking type against ${esc(c.name)}. Pick the other side to narrow it down.`;
+    body = `<div class="lc-sub">What hits ${esc(c.name)}</div>${mini(TYPES, def, me ? "theirs" : "mine")}`;
+  } else {
+    help = "Rows attack, columns defend. Pick a Pokémon (or tap its types) to see only what matters.";
+    body = `<table class="lc"><tr><th class="lc-corner"><span>ATK</span><span>DEF</span></th>${TYPES.map(d => `<th class="lh" style="--c:${TYPE_COLOR[d]}" title="${typeName(d)} (defending)">${typeIcon(d)}</th>`).join("")}</tr>
+      ${TYPES.map(a => `<tr><th class="lh" style="--c:${TYPE_COLOR[a]}" title="${typeName(a)} (attacking)">${typeIcon(a)}</th>${TYPES.map(d => { const m = CHART[a][d]; return `<td class="c ${tone(m)}" title="${typeName(a)} → ${typeName(d)}: ${fracTxt(m)}×">${m === 1 ? "" : fracTxt(m)}</td>`; }).join("")}</tr>`).join("")}</table>`;
   }
-  h += `</table>`;
-
-  // "work it out" lines: combine the two cells for dual types
-  const eq = (atk, defs, who) => atk.map(a => {
-    const key = `eq:${who}:${a}`;
-    const parts = defs.map(d => fracTxt(CHART[a][d]));
-    const total = defs.reduce((x, d) => x * CHART[a][d], 1);
-    const open = shown(key) || (defs.every(d => shown(`${a}>${d}`)) && !quiz);
-    return `<div class="lc-eq ${who}" ${open ? "" : `data-act="learn-reveal" data-key="${key}" title="Tap to check"`}>
-      <span class="tb sm" style="--c:${TYPE_COLOR[a]}">${typeIcon(a)}${typeName(a)}</span> → ${defs.map(d => `<span class="tb sm" style="--c:${TYPE_COLOR[d]}">${typeName(d)}</span>`).join("")}
-      <span class="lc-sum">${defs.length > 1 ? `${open ? parts.join(" × ") : defs.map(() => "?").join(" × ")} = ` : "= "}<b class="${open ? (total > 1 ? "s" : total === 0 ? "z" : total < 1 ? "n" : "u") : ""}">${open ? fracTxt(total) + "×" : "?"}</b></span></div>`;
-  }).join("");
-  const lines = me && foe ? `<div class="lc-work">
-      <div class="lc-sub mine">Your attacks → ${esc(foe.name)}</div>${eq(myAtk, foeDef, "mine")}
-      <div class="lc-sub theirs">Their attacks → ${esc(me.name)}</div>${eq(foeAtk, myDef, "theirs")}</div>` : "";
-
+  const canQuiz = me || foe;
   el.innerHTML = `<div class="lc-head"><h3>Type chart</h3>
-      <label class="lc-quiz" title="Hide the answers in the highlighted cells until you tap them"><input type="checkbox" data-act="learn-quiz" ${quiz ? "checked" : ""}> Quiz me</label>
-      ${quiz && active ? `<button class="small" data-act="learn-reveal-all">Show answers</button>` : ""}</div>
-    <p class="lc-help">${active ? `Rows attack, columns defend. <span class="lg mine">blue</span> = your attacks on them, <span class="lg theirs">red</span> = their attacks on you.${quiz ? " Work out each <b>?</b>, then tap it to check." : ""}` : "Pick both Pokémon (or tap their types) and the cells that matter light up."}</p>
-    ${h}${lines}`;
+      ${canQuiz ? `<label class="lc-quiz" title="Hide the answers until you tap them"><input type="checkbox" data-act="learn-quiz" ${quiz ? "checked" : ""}> Quiz me</label>` : ""}
+      ${quiz && canQuiz ? `<button class="small" data-act="learn-reveal-all">Show answers</button>` : ""}</div>
+    <p class="lc-help">${help}</p>${body}`;
 }
 
 function activeCard(side, k) {
@@ -301,14 +290,18 @@ function quickWhy(me, foe, d, label) {
   const top = [...mu.thr.known, ...mu.thr.stab].sort((a, b) => b.sev - a.sev || b.mult - a.mult)[0];
   const mine = mu.atk.rows[0];
   const badge = t => `<span class="tb sm" style="--c:${TYPE_COLOR[t]}">${typeIcon(t)}${typeName(t)}</span>`;
-  const them = top ? `${badge(top.type)} hits you ${eff(top.mult, "def")}` : "";
-  const you = mine ? `${badge(mine.type)} hits them ${eff(mine.mult, "off")}` : "";
+  const defs = c => E.defTypes(c).map(badge).join("");
+  // "<Fighting> hits <Ice> 2×" — always the exact types, never "you" / "them"
+  const hitLine = (r, target, persp) => `${badge(r.type)} hits ${defs(target)} ${r.mult < 1 ? "only " : ""}${eff(r.mult, persp)}`;
+  const them = top ? hitLine(top, me, "def") : "";
+  const you = mine ? hitLine(mine, foe, "off") : "";
   const line = (html, cls = "") => `<div class="gw ${cls}">${html}</div>`;
+  const spd = mu.spd.known ? line(mu.spd.v > 0 ? `${esc(me.name)} is faster` : mu.spd.v < 0 ? `${esc(foe.name)} is faster` : "speed is close", mu.spd.v > 0 ? "good" : mu.spd.v < 0 ? "bad" : "muted") : "";
   const T = top?.mult ?? 1, O = mine?.mult ?? 0;
   if (label === "no") {
     const lines = [];
     if (T >= 2) lines.push(line(them, "bad"));
-    if (O < 1) lines.push(line(mine ? `${badge(mine.type)} only does ${eff(O, "off")}` : "You can't hurt them", "bad"));
+    if (O < 1) lines.push(line(mine ? you : "no damaging moves", "bad"));
     if (d.answer === "risky") lines.push(line("nothing better to switch to", "muted"));
     else if (lines.length < 2 && d.switches[0]) {
       const s = d.switches[0];
@@ -319,16 +312,14 @@ function quickWhy(me, foe, d, label) {
   if (label === "yes") {
     const lines = [];
     if (O >= 2) lines.push(line(you, "good"));
-    if (T <= .5) lines.push(line(top ? `${badge(top.type)} only does ${eff(T, "def")}` : "They can't hurt you", "good"));
-    if (!lines.length) lines.push(line(you, "good"));
-    if (lines.length < 2 && mu.spd.v > 0) lines.push(line("you're faster", "good"));
+    if (T <= .5 && top) lines.push(line(them, "good"));
+    if (!lines.length && you) lines.push(line(you, "good"));
+    if (lines.length < 2 && spd) lines.push(spd);
     return lines.slice(0, 2).join("");
   }
   // neutral
-  if (O >= 2 && T >= 2) return line("you both hit super-effectively") + line(mu.spd.v > 0 ? "you're faster" : mu.spd.v < 0 ? "they're faster" : "speed is close", mu.spd.v > 0 ? "good" : mu.spd.v < 0 ? "bad" : "muted");
-  const spd = mu.spd.known ? line(mu.spd.v > 0 ? "you're faster" : mu.spd.v < 0 ? "they're faster" : "speed is close", mu.spd.v > 0 ? "good" : mu.spd.v < 0 ? "bad" : "muted") : "";
   if (O === 1 && T === 1) return line("neutral both ways") + spd;
-  return line(you) + line(them || "they can't hurt you");
+  return line(you) + (them ? line(them) : "") + (O >= 2 && T >= 2 ? spd : "");
 }
 
 /** Every type as a hypothetical switch-in against foe, ranked by switch-in quality: its matchup,

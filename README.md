@@ -18,8 +18,9 @@ A fast, static web tool for deciding what to do each turn in competitive Pokémo
   Pursuit, entry hazards on your switch-ins, weather, terrain, screens, fixed-damage and weight-based moves, Foul
   Play / Body Press / Psyshock, always-crit and ability-ignoring moves. Every move effect in the game was reviewed
   (see `scripts/build_data.py` and `js/movefx.js`).
-- **Learn the type chart** — the chart beside the battle lights up only the cells that matter for the current
-  matchup and darkens the rest; *Quiz me* hides the answers until you tap them.
+- **Learn the type chart** — with nothing picked, the chart beside the battle is the full 18×18 chart. Pick a
+  Pokémon and it shrinks to only the rows and columns that matter (your types vs theirs, plus the combined
+  dual-type column); optional *Quiz me* hides the answers until you tap them.
 - **Dual types everywhere** — every multiplier is the product of both defending types; badges show the per-type
   breakdown (e.g. `2×·2×` = 4×) and profiles group into double-weak / weak / resists / double-resist / immune.
 - Your attacks ranked by effectiveness × STAB × power, with a rough damage % range.

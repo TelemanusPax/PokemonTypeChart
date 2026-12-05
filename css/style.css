@@ -357,13 +357,11 @@ main { max-width: 1400px; margin: 0 auto; padding: 14px 16px 60px; }
 @media (max-width: 1100px) { .battle-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "main" "results" "chart"; } .learn-chart { margin-top: 14px; justify-self: center; } }
 
 /* ---------- learning type chart ---------- */
-.learn-chart { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px 10px; width: max-content; max-width: 100%; overflow-x: auto; }
+.learn-chart { background: var(--bg2); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px 10px; width: 400px; max-width: 100%; overflow-x: auto; box-sizing: border-box; }
 .lc-head { display: flex; align-items: center; gap: 10px; }
 .lc-head h3 { margin: 0; margin-right: auto; font-size: 14px; }
 .lc-quiz { font-size: 12px; color: var(--muted); display: flex; gap: 4px; align-items: center; cursor: pointer; }
 .lc-help { font-size: 11px; color: var(--muted); margin: 4px 0 6px; max-width: 360px; }
-.lg { font-weight: 800; padding: 0 3px; border-radius: 3px; }
-.lg.mine { color: #8ec5ff; box-shadow: 0 0 0 1.5px #4aa3ff inset; } .lg.theirs { color: #ff9a8f; box-shadow: 0 0 0 1.5px #ff5a4a inset; }
 table.lc { border-collapse: separate; border-spacing: 1px; font-size: 10px; }
 .lc th, .lc td { width: 18px; height: 18px; padding: 0; text-align: center; border-radius: 3px; }
 .lc .lh { background: var(--c); color: #fff; transition: opacity .15s; }
@@ -372,26 +370,19 @@ table.lc { border-collapse: separate; border-spacing: 1px; font-size: 10px; }
 .lc-corner span { display: block; }
 .lc td.c { background: #1a2030; color: #fff; font-weight: 800; transition: opacity .15s; }
 .lc td.s { background: #2f7d32; } .lc td.n { background: #8e2a22; } .lc td.z { background: #000; color: #aaa; box-shadow: 0 0 0 1px #555 inset; }
-.lc.focus .lh:not(.on) { opacity: .25; }
-.lc.focus td.off { opacity: .12; }
-.lc.focus td.near { opacity: .45; }
-.lc td.key { opacity: 1; transform: scale(1.12); position: relative; z-index: 1; }
-.lc td.key.u { background: #39435a; }
-.lc td.mine { box-shadow: 0 0 0 2px #4aa3ff; }
-.lc td.theirs { box-shadow: 0 0 0 2px #ff5a4a; }
-.lc td.mine.theirs { box-shadow: 0 0 0 2px #4aa3ff, 0 0 0 4px #ff5a4a; }
-.lc td.hidden { background: #39435a; color: #f3c969; cursor: pointer; animation: lcPulse 2s ease-in-out infinite; }
+.lcx { border-collapse: separate; border-spacing: 2px; font-size: 12px; margin-bottom: 4px; }
+.lcx th { font-weight: 600; text-align: left; padding: 0 4px 0 0; }
+.lcx tr:first-child th { text-align: center; padding: 0 0 2px; }
+.lcx th.both { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.lcx .tb { margin: 0; } .lcx .tb .ti { width: 11px; height: 11px; vertical-align: -2px; margin-right: 3px; }
+.lcx td.c { min-width: 46px; height: 24px; text-align: center; border-radius: 5px; font-weight: 800; background: #2a3142; color: #dde; }
+.lcx td.s { background: #2f7d32; color: #fff; } .lcx td.n { background: #8e2a22; color: #fff; } .lcx td.z { background: #000; color: #aaa; box-shadow: 0 0 0 1px #555 inset; }
+.lcx td.both { box-shadow: 0 0 0 2px #f3c969 inset; }
+.lcx td.hidden, .lc td.hidden { background: #39435a; color: #f3c969; cursor: pointer; animation: lcPulse 2s ease-in-out infinite; }
 .lc td.hidden:hover { background: #4b5878; }
 @keyframes lcPulse { 50% { background: #2c3446; } }
-.lc-work { margin-top: 8px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; max-width: 360px; }
-.lc-sub { font-size: 11px; font-weight: 700; margin-top: 4px; }
+.lc-sub { font-size: 12px; font-weight: 700; margin: 6px 0 3px; }
 .lc-sub.mine { color: #8ec5ff; } .lc-sub.theirs { color: #ff9a8f; }
-.lc-eq { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 2px 6px; }
-.lc-eq[data-act] { cursor: pointer; } .lc-eq[data-act]:hover { border-color: #56637d; }
-.lc-eq.mine { border-left: 3px solid #4aa3ff; } .lc-eq.theirs { border-left: 3px solid #ff5a4a; }
-.lc-eq .tb .ti { width: 11px; height: 11px; vertical-align: -2px; margin-right: 2px; }
-.lc-sum { margin-left: auto; color: var(--muted); white-space: nowrap; }
-.lc-sum b { color: #f3c969; } .lc-sum b.s { color: #9ff0bf; } .lc-sum b.n { color: #ffb3aa; } .lc-sum b.z { color: #aaa; } .lc-sum b.u { color: #ccd; }
 main { max-width: 1400px; }
 
 /* ---------- quick-glance card ---------- */
